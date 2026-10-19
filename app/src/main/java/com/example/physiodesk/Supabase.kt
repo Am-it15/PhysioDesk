@@ -247,6 +247,14 @@ object Supa {
         return JSONArray(authed(req)).getJSONObject(0)
     }
 
+    /** Inserts several rows in one request (used for repeating visits). */
+    suspend fun insertMany(table: String, rows: JSONArray): JSONArray {
+        val req = Request.Builder().url(restUrl(table).build())
+            .header("Prefer", "return=representation")
+            .post(rows.toString().toRequestBody(JSON))
+        return JSONArray(authed(req))
+    }
+
     suspend fun update(table: String, id: String, patch: JSONObject): JSONObject {
         val url = restUrl(table).addQueryParameter("id", "eq.$id").build()
         val req = Request.Builder().url(url)

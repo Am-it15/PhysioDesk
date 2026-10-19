@@ -3,26 +3,42 @@
 package com.example.physiodesk
 
 import android.content.Context
-import androidx.compose.foundation.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -30,6 +46,46 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 
 // Launch, onboarding, sign in with mobile number + OTP, and profile setup.
+
+/** App logo and the app name. */
+@Composable
+fun BrandRow(modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        AppLogo(30.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    }
+}
+
+private val LogoTop = Color(0xFF5A7FF6)
+private val LogoBottom = Color(0xFF2B50DE)
+
+/** The launcher icon drawn in Compose: brand gradient tile with the white stethoscope + check mark. */
+@Composable
+fun AppLogo(size: Dp, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(size / 3)
+    Box(
+        modifier
+            .size(size)
+            .shadow(6.dp, shape, ambientColor = LogoBottom, spotColor = LogoBottom)
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(LogoTop, LogoBottom))),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(AppIcons.LogoMark, contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.66f))
+    }
+}
+
+/** Light-blue rounded tile with an icon, above auth screen titles. */
+@Composable
+private fun AuthIcon(icon: ImageVector) {
+    Box(
+        Modifier.size(54.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(27.dp))
+    }
+}
 
 @Composable
 fun LaunchScreen(onDestination: (String) -> Unit) {
@@ -50,63 +106,99 @@ fun LaunchScreen(onDestination: (String) -> Unit) {
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(24.dp))
-            CircularProgressIndicator()
+            BrandRow()
+            Spacer(Modifier.height(28.dp))
+            CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
         }
     }
 }
 
+private class OnboardingPage(val icon: ImageVector, val eyebrow: Int, val title: Int, val body: Int)
+
 @Composable
 fun OnboardingScreen(onDone: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val d = designColors()
     val pages = listOf(
-        Triple(Icons.Filled.DateRange, R.string.onb_1_title, R.string.onb_1_body),
-        Triple(Icons.Filled.LocationOn, R.string.onb_2_title, R.string.onb_2_body),
-        Triple(Icons.Filled.CheckCircle, R.string.onb_3_title, R.string.onb_3_body),
+        OnboardingPage(AppIcons.Calendar, R.string.onb_1_eyebrow, R.string.onb_1_title, R.string.onb_1_body),
+        OnboardingPage(AppIcons.Pin, R.string.onb_2_eyebrow, R.string.onb_2_title, R.string.onb_2_body),
+        OnboardingPage(AppIcons.Wallet, R.string.onb_3_eyebrow, R.string.onb_3_title, R.string.onb_3_body),
     )
     var page by rememberSaveable { mutableStateOf(0) }
     val finish = {
         Prefs.onboarded = true
         onDone()
     }
-    val (icon, title, body) = pages[page]
+    val current = pages[page]
     val pageLabel = stringResource(R.string.a11y_onb_page, page + 1, pages.size)
 
-    Box(Modifier.fillMaxSize().systemBarsPadding(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.readable().fillMaxHeight().padding(24.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                if (page < pages.lastIndex) TextButton(onClick = finish) { Text(stringResource(R.string.onb_skip)) }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.linearGradient(listOf(d.upNextStart, d.upNextEnd, scheme.background)))
+            .systemBarsPadding(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(Modifier.readable().fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                BrandRow(Modifier.weight(1f))
+                if (page < pages.lastIndex) {
+                    TextButton(onClick = finish) { Text(stringResource(R.string.onb_skip), style = MaterialTheme.typography.labelLarge) }
+                }
             }
-            Spacer(Modifier.weight(1f))
-            Box(
-                modifier = Modifier.size(120.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            Spacer(Modifier.height(32.dp))
-            Text(stringResource(title), style = MaterialTheme.typography.headlineMedium)
+            Spacer(Modifier.height(20.dp))
+            OnboardingArt(current.icon)
+            Spacer(Modifier.height(28.dp))
+            Eyebrow(stringResource(current.eyebrow))
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(current.title), style = MaterialTheme.typography.headlineMedium)
             Spacer(Modifier.height(12.dp))
-            Text(stringResource(body), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.weight(1f))
+            Text(stringResource(current.body), style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant)
+            Spacer(Modifier.height(20.dp))
             Row(
                 modifier = Modifier.semantics { contentDescription = pageLabel },
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 pages.indices.forEach { i ->
                     Box(
                         Modifier
-                            .size(width = if (i == page) 24.dp else 8.dp, height = 8.dp)
+                            .size(width = if (i == page) 20.dp else 6.dp, height = 6.dp)
                             .clip(CircleShape)
-                            .background(if (i == page) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+                            .background(if (i == page) scheme.primary else Color(0xFFC4C9D8)),
                     )
                 }
             }
+            Spacer(Modifier.weight(1f))
             Spacer(Modifier.height(24.dp))
             PrimaryButton(
                 text = stringResource(if (page == pages.lastIndex) R.string.onb_get_started else R.string.action_next),
                 onClick = { if (page == pages.lastIndex) finish() else page += 1 },
+                trailingIcon = AppIcons.ChevronRight,
             )
+        }
+    }
+}
+
+/** Onboarding illustration: blue gradient card with soft circles and the page icon. No photos needed. */
+@Composable
+private fun OnboardingArt(icon: ImageVector) {
+    val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomEnd = 60.dp, bottomStart = 28.dp)
+    val blue = Color(0xFF3A64F2)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(250.dp)
+            .shadow(16.dp, shape, ambientColor = blue, spotColor = blue)
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(blue, Color(0xFF7D9BFF)))),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.align(Alignment.TopEnd).offset(x = 50.dp, y = (-40).dp).size(180.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f)))
+        Box(Modifier.align(Alignment.BottomStart).offset(x = (-36).dp, y = 36.dp).size(130.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)))
+        Box(Modifier.size(150.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(104.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = blue, modifier = Modifier.size(48.dp))
+            }
         }
     }
 }
@@ -123,6 +215,7 @@ fun authErrorMessage(context: Context, t: Throwable, verifying: Boolean): String
 fun MobileNumberScreen(onOtpSent: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val scheme = MaterialTheme.colorScheme
     var mobile by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -149,18 +242,19 @@ fun MobileNumberScreen(onOtpSent: (String) -> Unit) {
         }
     }
 
-    Box(Modifier.fillMaxSize().systemBarsPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            modifier = Modifier.readable().verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Spacer(Modifier.height(32.dp))
-            ScreenTitle(
-                eyebrow = stringResource(R.string.app_name),
-                title = stringResource(R.string.auth_mobile_title),
-                subtitle = stringResource(R.string.auth_mobile_body),
-            )
+    Box(
+        Modifier.fillMaxSize().background(scheme.surfaceContainerLowest).systemBarsPadding().imePadding(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(Modifier.readable().verticalScroll(rememberScrollState()).padding(20.dp)) {
+            BrandRow()
+            Spacer(Modifier.height(72.dp))
+            AuthIcon(AppIcons.Phone)
+            Spacer(Modifier.height(20.dp))
+            Text(stringResource(R.string.auth_mobile_title), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.auth_mobile_body), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+            Spacer(Modifier.height(28.dp))
             FormField(
                 value = mobile,
                 onValueChange = {
@@ -175,21 +269,20 @@ fun MobileNumberScreen(onOtpSent: (String) -> Unit) {
                 error = error,
                 onDone = { submit() },
             )
+            Spacer(Modifier.height(20.dp))
             PrimaryButton(
                 text = stringResource(R.string.auth_send_otp),
                 onClick = { submit() },
                 loading = loading,
                 loadingText = stringResource(R.string.auth_sending_otp),
             )
-            Text(
-                stringResource(R.string.auth_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Spacer(Modifier.height(16.dp))
             Text(
                 stringResource(R.string.auth_legal),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = scheme.outline,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             )
         }
     }
@@ -199,6 +292,7 @@ fun MobileNumberScreen(onOtpSent: (String) -> Unit) {
 fun OtpScreen(mobile: String, onVerified: (needsSetup: Boolean) -> Unit, onEditNumber: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val scheme = MaterialTheme.colorScheme
     var code by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -247,53 +341,122 @@ fun OtpScreen(mobile: String, onVerified: (needsSetup: Boolean) -> Unit, onEditN
         }
     }
 
-    Box(Modifier.fillMaxSize().systemBarsPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            modifier = Modifier.readable().verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Spacer(Modifier.height(32.dp))
-            ScreenTitle(
-                title = stringResource(R.string.auth_otp_title),
-                subtitle = stringResource(R.string.auth_otp_sent_to, shownPhone),
-            )
-            TextButton(onClick = onEditNumber, contentPadding = PaddingValues(0.dp)) {
-                Text(stringResource(R.string.auth_edit_number))
+    Box(
+        Modifier.fillMaxSize().background(scheme.surfaceContainerLowest).systemBarsPadding().imePadding(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(Modifier.readable().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp)) {
+            IconButton(onClick = onEditNumber) {
+                Icon(AppIcons.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
             }
-            FormField(
-                value = code,
-                onValueChange = {
-                    code = Valid.digits(it, 6)
-                    error = null
-                    if (code.length == 6) verify()
-                },
-                label = stringResource(R.string.a11y_otp_field),
-                keyboardType = KeyboardType.Number,
-                imeAction = ImeAction.Done,
-                error = error,
-                enabled = !loading,
-                onDone = { verify() },
-            )
-            PrimaryButton(
-                text = stringResource(R.string.auth_verify),
-                onClick = { verify() },
-                enabled = code.length == 6,
-                loading = loading,
-                loadingText = stringResource(R.string.auth_verifying),
-            )
-            if (secondsLeft > 0) {
-                Text(
-                    stringResource(R.string.auth_resend_in, Fmt.countdown(secondsLeft)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Column(Modifier.padding(horizontal = 12.dp)) {
+                Spacer(Modifier.height(40.dp))
+                AuthIcon(AppIcons.Shield)
+                Spacer(Modifier.height(20.dp))
+                Text(stringResource(R.string.auth_otp_title), style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.auth_otp_sent_to, shownPhone) + " · ",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Text(
+                        stringResource(R.string.auth_edit_number),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = scheme.primary,
+                        modifier = Modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onEditNumber).padding(vertical = 10.dp, horizontal = 2.dp),
+                    )
+                }
+                Spacer(Modifier.height(20.dp))
+                OtpBoxes(
+                    code = code,
+                    onChange = {
+                        code = it
+                        error = null
+                        if (it.length == 6) verify()
+                    },
+                    enabled = !loading,
+                    isError = error != null,
+                    onDone = { verify() },
                 )
-            } else {
-                TextButton(onClick = { resend() }, contentPadding = PaddingValues(0.dp)) {
-                    Text(stringResource(R.string.auth_resend))
+                error?.let { ErrorText(it) }
+                Spacer(Modifier.height(24.dp))
+                PrimaryButton(
+                    text = stringResource(R.string.auth_verify),
+                    onClick = { verify() },
+                    enabled = code.length == 6,
+                    loading = loading,
+                    loadingText = stringResource(R.string.auth_verifying),
+                )
+                Spacer(Modifier.height(12.dp))
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (secondsLeft > 0) {
+                        Text(
+                            stringResource(R.string.auth_resend_in, Fmt.countdown(secondsLeft)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.outline,
+                            modifier = Modifier.padding(vertical = 12.dp),
+                        )
+                    } else {
+                        TextButton(onClick = { resend() }) { Text(stringResource(R.string.auth_resend)) }
+                    }
                 }
             }
         }
     }
+}
+
+/** Six boxes for the OTP. One hidden text field takes the input, so paste and SMS autofill work. */
+@Composable
+private fun OtpBoxes(code: String, onChange: (String) -> Unit, enabled: Boolean, isError: Boolean, onDone: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val focus = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    val a11y = stringResource(R.string.a11y_otp_field)
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    BasicTextField(
+        value = code,
+        onValueChange = { onChange(Valid.digits(it, 6)) },
+        enabled = enabled,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { onDone() }),
+        cursorBrush = SolidColor(Color.Transparent),
+        modifier = Modifier
+            .fillMaxWidth()
+            .focusRequester(focus)
+            .onFocusChanged { focused = it.isFocused }
+            .semantics { contentDescription = a11y },
+        decorationBox = { innerTextField ->
+            Box {
+                Box(Modifier.size(1.dp).alpha(0f)) { innerTextField() }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    repeat(6) { i ->
+                        val active = focused && i == code.length.coerceAtMost(5)
+                        val borderColor = when {
+                            isError -> scheme.error
+                            active -> scheme.primary
+                            code.length > i -> scheme.onSurfaceVariant
+                            else -> scheme.outline
+                        }
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(54.dp)
+                                .border(if (active) 2.dp else 1.dp, borderColor, RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(scheme.surfaceContainerLowest),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(code.getOrNull(i)?.toString().orEmpty(), style = MaterialTheme.typography.titleLarge)
+                        }
+                    }
+                }
+            }
+        },
+    )
 }
 
 /** First-time profile setup ([isSetup] = true) and Edit Profile. */
@@ -301,6 +464,7 @@ fun OtpScreen(mobile: String, onVerified: (needsSetup: Boolean) -> Unit, onEditN
 fun ProfileFormScreen(isSetup: Boolean, onDone: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val scheme = MaterialTheme.colorScheme
     val existing by Repo.profile.collectAsState()
 
     var name by rememberSaveable { mutableStateOf(existing?.fullName.orEmpty()) }
@@ -362,21 +526,32 @@ fun ProfileFormScreen(isSetup: Boolean, onDone: () -> Unit, onBack: () -> Unit) 
     }
 
     Scaffold(
-        topBar = { if (!isSetup) AppTopBar(stringResource(R.string.edit_profile_title), onBack = onBack) },
+        topBar = {
+            AppTopBar(
+                title = stringResource(if (isSetup) R.string.setup_title else R.string.edit_profile_title),
+                onBack = if (isSetup) null else onBack,
+            )
+        },
+        bottomBar = {
+            StickyActions {
+                PrimaryButton(
+                    text = stringResource(if (isSetup) R.string.setup_save else R.string.action_save),
+                    onClick = { save() },
+                    loading = saving,
+                )
+            }
+        },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
-        Box(
-            Modifier.fillMaxSize().padding(padding).then(if (isSetup) Modifier.statusBarsPadding() else Modifier).imePadding(),
-            contentAlignment = Alignment.TopCenter,
-        ) {
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
             Column(
-                modifier = Modifier.readable().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.readable().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 if (isSetup) {
-                    ScreenTitle(title = stringResource(R.string.setup_title), subtitle = stringResource(R.string.setup_body))
+                    Text(stringResource(R.string.setup_body), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
                 }
-                SectionHeading(stringResource(R.string.section_about_you))
+                SectionLabel(stringResource(R.string.section_about_you))
                 FormField(
                     value = name,
                     onValueChange = { name = it.take(120); nameError = null },
@@ -385,43 +560,52 @@ fun ProfileFormScreen(isSetup: Boolean, onDone: () -> Unit, onBack: () -> Unit) 
                     error = nameError,
                     capitalization = KeyboardCapitalization.Words,
                 )
-                FormField(
-                    value = qualification,
-                    onValueChange = { qualification = it.take(80) },
-                    label = stringResource(R.string.label_qualification),
-                    placeholder = stringResource(R.string.placeholder_qualification),
-                    capitalization = KeyboardCapitalization.Characters,
-                )
-                FormField(
-                    value = registration,
-                    onValueChange = { registration = it.take(40) },
-                    label = stringResource(R.string.label_registration),
-                    helper = stringResource(R.string.helper_registration),
-                    capitalization = KeyboardCapitalization.Characters,
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                    FormField(
+                        value = qualification,
+                        onValueChange = { qualification = it.take(80) },
+                        label = stringResource(R.string.label_qualification),
+                        placeholder = stringResource(R.string.placeholder_qualification),
+                        capitalization = KeyboardCapitalization.Characters,
+                        modifier = Modifier.weight(1f),
+                    )
+                    FormField(
+                        value = registration,
+                        onValueChange = { registration = it.take(40) },
+                        label = stringResource(R.string.label_registration),
+                        placeholder = stringResource(R.string.placeholder_registration),
+                        capitalization = KeyboardCapitalization.Characters,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 FormField(
                     value = practice,
                     onValueChange = { practice = it.take(80) },
                     label = stringResource(R.string.label_practice_name),
+                    placeholder = stringResource(R.string.placeholder_optional),
                     capitalization = KeyboardCapitalization.Words,
                 )
-                SectionHeading(stringResource(R.string.section_visit_defaults))
-                FormField(
-                    value = fee,
-                    onValueChange = { fee = Valid.digits(it, 6) },
-                    label = stringResource(R.string.label_default_fee),
-                    prefix = stringResource(R.string.prefix_rupee) + " ",
-                    helper = stringResource(R.string.helper_default_fee),
-                    keyboardType = KeyboardType.Number,
-                )
-                FormField(
-                    value = duration,
-                    onValueChange = { duration = Valid.digits(it, 3) },
-                    label = stringResource(R.string.label_default_duration),
-                    suffix = stringResource(R.string.suffix_min),
-                    keyboardType = KeyboardType.Number,
-                )
-                SectionHeading(stringResource(R.string.section_payments))
+                SectionLabel(stringResource(R.string.section_visit_defaults))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                    FormField(
+                        value = fee,
+                        onValueChange = { fee = Valid.digits(it, 6) },
+                        label = stringResource(R.string.label_default_fee),
+                        prefix = stringResource(R.string.prefix_rupee) + " ",
+                        keyboardType = KeyboardType.Number,
+                        modifier = Modifier.weight(1f),
+                    )
+                    FormField(
+                        value = duration,
+                        onValueChange = { duration = Valid.digits(it, 3) },
+                        label = stringResource(R.string.label_default_duration),
+                        suffix = stringResource(R.string.suffix_min),
+                        keyboardType = KeyboardType.Number,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Text(stringResource(R.string.helper_default_fee), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                SectionLabel(stringResource(R.string.section_payments))
                 FormField(
                     value = upi,
                     onValueChange = { upi = it.trim().take(128); upiError = null },
@@ -435,13 +619,7 @@ fun ProfileFormScreen(isSetup: Boolean, onDone: () -> Unit, onBack: () -> Unit) 
                     onDone = { save() },
                 )
                 formError?.let { ErrorText(it) }
-                Spacer(Modifier.height(4.dp))
-                PrimaryButton(
-                    text = stringResource(if (isSetup) R.string.setup_save else R.string.action_save),
-                    onClick = { save() },
-                    loading = saving,
-                )
-                Spacer(Modifier.navigationBarsPadding())
+                Spacer(Modifier.height(8.dp))
             }
         }
     }

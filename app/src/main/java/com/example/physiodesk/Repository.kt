@@ -10,6 +10,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -342,6 +345,36 @@ object Repo {
         return v
     }
 
+    /** Creates one visit per time in [times] (repeating visits on chosen weekdays). */
+    suspend fun createVisits(
+        patientId: String,
+        times: List<Instant>,
+        durationMin: Int,
+        fee: Int,
+        latitude: Double?,
+        longitude: Double?,
+        notes: String,
+    ): List<Visit> {
+        val hasPin = latitude != null && longitude != null
+        val rows = JSONArray()
+        times.forEach { at ->
+            rows.put(
+                JSONObject()
+                    .put("patient_id", patientId)
+                    .put("scheduled_at", at.toString())
+                    .put("duration_min", durationMin)
+                    .put("fee", fee)
+                    .putN("latitude", if (hasPin) latitude else null)
+                    .putN("longitude", if (hasPin) longitude else null)
+                    .putN("notes", notes.blankToNull()),
+            )
+        }
+        val created = Supa.insertMany("visits", rows).objects().map { Visit.from(it) }
+        _visits.value = _visits.value + created.associateBy { it.id }
+        persist()
+        return created
+    }
+
     private suspend fun patchVisit(id: String, patch: JSONObject): Visit {
         val v = Visit.from(Supa.update("visits", id, patch))
         putVisit(v)
@@ -388,10 +421,23 @@ object Repo {
     suspend fun reschedule(visit: Visit, at: Instant): Visit =
         patchVisit(visit.id, JSONObject().put("scheduled_at", at.toString()))
 
+    /** Moves several visits, a few requests at a time. */
+    suspend fun rescheduleMany(changes: List<Pair<Visit, Instant>>): List<Visit> = coroutineScope {
+        changes.chunked(6).flatMap { chunk ->
+            chunk.map { (visit, at) -> async { reschedule(visit, at) } }.awaitAll()
+        }
+    }
+
     suspend fun cancelVisit(visit: Visit): Visit =
         patchVisit(visit.id, JSONObject().put("status", VisitStatus.Cancelled.db))
 
     // ---------------- Payments ----------------
+
+    /** Saves money a patient paid for several visits, split by [allocatePayment]. */
+    suspend fun collectForPatient(parts: List<PayPart>, method: PayMethod): List<Payment> =
+        parts.map { part ->
+            recordPayment(part.visit, part.amount, if (part.paid) PayStatus.Paid else PayStatus.Due, if (part.paid) method else null)
+        }
 
     suspend fun recordPayment(visit: Visit, amount: Int, status: PayStatus, method: PayMethod?): Payment {
         val paid = status == PayStatus.Paid
@@ -436,4 +482,82 @@ fun JSONArray?.objects(): List<JSONObject> {
     val out = ArrayList<JSONObject>(length())
     for (i in 0 until length()) optJSONObject(i)?.let { out.add(it) }
     return out
+}
+
+/** A completed visit that isn't paid yet, and how much is still owed for it. */
+data class DueVisit(val visit: Visit, val amount: Int)
+
+/** Unpaid completed visits with a fee, oldest first. */
+fun dueVisits(visits: Collection<Visit>, payments: Map<String, Payment>): List<DueVisit> =
+    visits
+        .filter { v -> v.status == VisitStatus.Completed && v.fee > 0 && (payments[v.id]?.status ?: PayStatus.Due) == PayStatus.Due }
+        .sortedBy { it.scheduledAt }
+        .map { DueVisit(it, payments[it.id]?.amount ?: it.fee) }
+
+/** Money still to collect: completed visits with a fee and no payment received. */
+data class PendingBill(val amount: Int, val patients: Int, val visits: Int)
+
+fun pendingBill(visits: Collection<Visit>, payments: Map<String, Payment>): PendingBill {
+    val due = dueVisits(visits, payments)
+    return PendingBill(
+        amount = due.sumOf { it.amount },
+        patients = due.map { it.visit.patientId }.distinct().size,
+        visits = due.size,
+    )
+}
+
+/** What to save for one visit: paid with [amount], or still due with [amount] left to pay. */
+data class PayPart(val visit: Visit, val amount: Int, val paid: Boolean)
+
+/**
+ * Splits money a patient paid across their unpaid visits, oldest first, keeping the totals exact.
+ * Visits are paid in full while the money lasts. Money left over is added to the last paid visit and
+ * taken off the next visit's due amount. Extra money (more than the bill) goes on the newest visit.
+ * Returns null when there is only one visit and less than its bill was paid: ask before saving that.
+ */
+fun allocatePayment(due: List<DueVisit>, amount: Int): List<PayPart>? {
+    if (due.isEmpty() || amount <= 0) return emptyList()
+    val parts = mutableListOf<PayPart>()
+    var left = amount
+    var i = 0
+    while (i < due.size && left >= due[i].amount) {
+        parts.add(PayPart(due[i].visit, due[i].amount, paid = true))
+        left -= due[i].amount
+        i++
+    }
+    if (left == 0) return parts
+    return when {
+        i == due.size -> {
+            parts[parts.lastIndex] = parts.last().copy(amount = parts.last().amount + left)
+            parts
+        }
+        parts.isNotEmpty() -> {
+            parts[parts.lastIndex] = parts.last().copy(amount = parts.last().amount + left)
+            parts.add(PayPart(due[i].visit, due[i].amount - left, paid = false))
+            parts
+        }
+        due.size >= 2 -> listOf(
+            PayPart(due[0].visit, left, paid = true),
+            PayPart(due[1].visit, due[1].amount + due[0].amount - left, paid = false),
+        )
+        else -> null
+    }
+}
+
+/** Visits done out of all visits planned this month (cancelled ones don't count). */
+data class VisitProgress(val done: Int, val total: Int) {
+    val fraction: Float get() = if (total == 0) 0f else done.toFloat() / total
+}
+
+fun monthProgress(visits: Collection<Visit>, today: java.time.LocalDate): VisitProgress {
+    val month = visits.filter {
+        val d = Fmt.localDate(it.scheduledAt)
+        d.year == today.year && d.month == today.month && it.status != VisitStatus.Cancelled
+    }
+    return VisitProgress(month.count { it.status == VisitStatus.Completed }, month.size)
+}
+
+fun overallProgress(visits: Collection<Visit>): VisitProgress {
+    val planned = visits.filter { it.status != VisitStatus.Cancelled }
+    return VisitProgress(planned.count { it.status == VisitStatus.Completed }, planned.size)
 }

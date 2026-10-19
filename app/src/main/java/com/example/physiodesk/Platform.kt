@@ -135,6 +135,9 @@ object Prefs {
     var autoCheckIn: Boolean
         get() = sp.getBoolean("auto_check_in", true)
         set(v) = sp.edit().putBoolean("auto_check_in", v).apply()
+    var themeMode: ThemeMode
+        get() = ThemeMode.of(sp.getString("theme_mode", null))
+        set(v) = sp.edit().putString("theme_mode", v.key).apply()
 }
 
 // ---------------------------------------------------------------------------
@@ -176,7 +179,7 @@ object Loc {
 
     fun hasPermission(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     fun isEnabled(context: Context): Boolean {
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return false
@@ -251,10 +254,10 @@ private suspend fun <T> Task<T>.awaitOrNull(): T? = suspendCancellableCoroutine 
 object Qr {
     fun upiUri(upiId: String, payeeName: String, amount: Int, note: String): String =
         "upi://pay?pa=" + Uri.encode(upiId) +
-            "&pn=" + Uri.encode(payeeName) +
-            "&am=" + amount + ".00" +
-            "&cu=INR" +
-            "&tn=" + Uri.encode(note)
+                "&pn=" + Uri.encode(payeeName) +
+                "&am=" + amount + ".00" +
+                "&cu=INR" +
+                "&tn=" + Uri.encode(note)
 
     fun image(content: String, sizePx: Int = 720): ImageBitmap? = runCatching {
         val hints = mapOf(EncodeHintType.MARGIN to 1, EncodeHintType.CHARACTER_SET to "UTF-8")

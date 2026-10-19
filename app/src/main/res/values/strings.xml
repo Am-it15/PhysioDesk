@@ -11,7 +11,6 @@
     <string name="action_next">Next</string>
     <string name="onb_get_started">Get started</string>
     <string name="a11y_onb_page">Page %1$d of %2$d</string>
-    <string name="auth_subtitle">New to PhysioDesk? Continue below and we’ll create your account.</string>
     <string name="auth_legal">By continuing, you agree to the Terms of Use and Privacy Policy.</string>
     <string name="error_sign_in_offline">You’re offline. Connect to the internet to sign in.</string>
     <string name="auth_mobile_title">Enter Your Mobile Number</string>
@@ -42,7 +41,6 @@
     <string name="label_qualification">Qualification</string>
     <string name="placeholder_qualification">BPT, MPT</string>
     <string name="label_registration">Registration Number</string>
-    <string name="helper_registration">As issued by your physiotherapy council.</string>
     <string name="label_practice_name">Practice Name</string>
     <string name="section_visit_defaults">Visit defaults</string>
     <string name="label_default_fee">Default Visit Fee</string>
@@ -67,7 +65,6 @@
     <string name="nav_profile">Profile</string>
     <string name="action_new_visit">New visit</string>
     <string name="day_today">Today</string>
-    <string name="day_tomorrow">Tomorrow</string>
     <string name="home_up_next">Up next</string>
     <string name="home_up_next_in">In %1$d min</string>
     <string name="home_up_next_now">Now</string>
@@ -78,9 +75,7 @@
     <string name="action_check_in">Check in</string>
     <string name="home_section_today">Today’s visits</string>
     <string name="home_section_day">Visits on %1$s</string>
-    <string name="home_section_attention">Needs attention</string>
     <string name="chip_amount_due">%1$s due</string>
-    <string name="chip_not_completed">Not completed</string>
     <string name="status_scheduled">Scheduled</string>
     <string name="status_checked_in">Checked in</string>
     <string name="status_completed">Completed</string>
@@ -90,8 +85,6 @@
     <string name="home_empty_first_title">Schedule your first visit</string>
     <string name="home_empty_first_body">Add a patient, a time and a location. The visit shows up here on the day.</string>
     <string name="home_empty_today_body">Visits you schedule for today show up here.</string>
-    <string name="home_all_done_title">All visits done for today</string>
-    <string name="home_all_done_body">%1$d of %1$d completed. Nice work.</string>
     <string name="banner_location_off">Location is off, so auto check-in is paused.</string>
     <string name="action_turn_on">Turn on</string>
     <string name="visit_new_title">New Visit</string>
@@ -102,12 +95,7 @@
     <string name="visit_step_progress">Step %1$d of %2$d</string>
     <string name="action_back">Back</string>
     <string name="visit_save">Save visit</string>
-    <string name="visit_patient_heading">Who is this visit for?</string>
-    <string name="visit_patient_search">Search by name or mobile number</string>
-    <string name="visit_patient_new">Add new patient</string>
-    <string name="visit_patient_change">Change patient</string>
     <string name="visit_prefill_note">Details from the last visit on %1$s are filled in. Update anything that’s changed.</string>
-    <string name="visit_patient_required">Name, mobile number and area are required.</string>
     <string name="photo_add">Add photo</string>
     <string name="photo_helper">Ask the patient’s permission before taking a photo.</string>
     <string name="photo_sheet_title">Patient Photo</string>
@@ -156,10 +144,6 @@
     <string name="label_precautions">Precautions</string>
     <string name="helper_precautions">Anything to avoid during treatment, like heat over an implant.</string>
     <string name="label_notes">Notes</string>
-    <string name="visit_visit_required">Date, time, duration and fee are required.</string>
-    <string name="label_date">Date</string>
-    <string name="label_time">Time</string>
-    <string name="error_time">Choose a time for this visit.</string>
     <string name="label_duration">Duration</string>
     <string name="chip_duration">%1$d min</string>
     <string name="chip_duration_other">Other</string>
@@ -180,7 +164,7 @@
     <string name="action_keep_editing">Keep editing</string>
     <string name="visit_detail_meta">%1$s · %2$s · %3$d min</string>
     <string name="label_address">Address</string>
-    <string name="visit_auto_on">You’ll be checked in automatically when you arrive.</string>
+    <string name="visit_auto_on">You’ll be checked in automatically at the patient’s home, from the visit time.</string>
     <string name="visit_auto_off">Auto check-in is off. Check in when you arrive.</string>
     <string name="visit_auto_paused">Auto check-in is paused. Check in when you arrive.</string>
     <string name="visit_checked_in_auto">Checked in automatically at %1$s</string>
@@ -196,7 +180,6 @@
     <string name="noproc_add">Add procedures</string>
     <string name="noproc_complete">Complete anyway</string>
     <string name="visit_completed_at">Completed at %1$s</string>
-    <string name="visit_payment_due">Payment due · %1$s</string>
     <string name="action_collect_payment">Collect payment</string>
     <string name="visit_payment_paid">Paid %1$s · %2$s · %3$s</string>
     <string name="method_upi">UPI</string>
@@ -214,7 +197,6 @@
     <string name="helper_amount">Visit fee is %1$s. Change it if needed.</string>
     <string name="error_amount">Enter an amount more than ₹0.</string>
     <string name="pay_qr_heading">Scan to pay %1$s</string>
-    <string name="pay_qr_payee">To %1$s · %2$s</string>
     <string name="pay_qr_hint">Works with any UPI app</string>
     <string name="a11y_pay_qr">UPI QR code to pay %1$s to %2$s</string>
     <string name="pay_check_hint">Check your UPI app or bank SMS for the payment first.</string>
@@ -229,7 +211,7 @@
     <string name="action_add_upi">Add UPI ID</string>
     <string name="error_qr">Couldn’t create the QR code. Check your UPI ID in Profile.</string>
     <string name="patients_title">Patients</string>
-    <string name="patients_search_placeholder">Search patients</string>
+    <string name="patients_search_placeholder">Search patients, area or condition</string>
     <string name="patients_search_hint">Try a name, mobile number, area or condition like LBP.</string>
     <string name="filter_all">All</string>
     <string name="filter_this_month">Visited this month</string>
@@ -252,11 +234,8 @@
     <string name="label_first_visit">First Visit</string>
     <string name="value_not_added">Not added</string>
     <string name="patient_updated">Patient details updated</string>
-    <string name="record_visit_meta">%1$s · %2$d min · %3$s</string>
     <string name="record_visit_procedures">Procedures: %1$s</string>
     <string name="record_visits_empty">No visits yet</string>
-    <string name="record_pay_row">%1$s · %2$s · %3$s</string>
-    <string name="record_pay_row_due">%1$s due · visit on %2$s</string>
     <string name="record_pay_empty_title">No payments yet</string>
     <string name="record_pay_empty_body">Payments you collect show up here.</string>
     <string name="delete_patient_title">Delete %1$s?</string>
@@ -266,13 +245,11 @@
     <string name="action_edit_profile">Edit profile</string>
     <string name="section_practice">Practice</string>
     <string name="row_practice_details">Practice Details</string>
-    <string name="section_visits">Visits</string>
     <string name="row_visit_defaults">Visit Defaults</string>
     <string name="row_visit_defaults_sub">%1$s · %2$d min</string>
     <string name="row_auto_check_in">Auto Check-In</string>
     <string name="row_auto_check_in_sub">Checks you in when you reach a visit location</string>
     <string name="upi_updated">UPI ID updated. New QR codes will use %1$s.</string>
-    <string name="section_security">Security</string>
     <string name="row_app_lock">App Lock</string>
     <string name="row_app_lock_sub">Asks for fingerprint or screen lock when PhysioDesk opens</string>
     <string name="row_hide_content">Hide App Content</string>
@@ -291,7 +268,6 @@
     <string name="delacc_body">This permanently deletes your profile and all patients, visits and payment records. You can’t undo this.</string>
     <string name="action_keep_account">Keep account</string>
     <string name="delacc_done">Account deleted</string>
-    <string name="sugg_row">%1$s · %2$s</string>
     <string name="sys_offline">You’re offline. Showing saved data.</string>
     <string name="error_server">PhysioDesk isn’t responding right now. Try again in a few minutes.</string>
     <string name="error_signed_out">You’ve been signed out. Sign in again to continue.</string>
@@ -306,13 +282,125 @@
     <string name="edit_profile_title">Edit Profile</string>
     <string name="profile_saved">Profile saved</string>
     <string name="lock_unavailable">Set a screen lock on your phone to use App Lock.</string>
+    <!-- Design update: summary cards, Payments tab, visit series -->
+    <string name="onb_1_eyebrow">Your day, made simpler</string>
+    <string name="onb_2_eyebrow">Arrive and get started</string>
+    <string name="onb_3_eyebrow">Simple, direct payments</string>
+    <string name="placeholder_registration" translatable="false">GJ/PT/1234</string>
+    <string name="placeholder_optional">Optional</string>
+    <string name="nav_payments">Payments</string>
+    <string name="summary_pending_bill">Pending bill</string>
+    <string name="summary_all_paid">All paid</string>
+    <string name="summary_visits_month">Visits this month</string>
+    <string name="summary_visits">Visits</string>
+    <string name="summary_visits_done">visits done</string>
+    <string name="visit_medical_heading">Add medical details</string>
+    <string name="helper_chief_complaint">Separate conditions with commas.</string>
+    <string name="placeholder_diagnosis">Add diagnosis</string>
+    <string name="placeholder_medical_history">Diabetes, hypertension…</string>
+    <string name="placeholder_precautions">Add anything to be careful about</string>
+    <string name="visit_patient_details">Patient details</string>
+    <string name="visit_schedule_heading">Schedule visits</string>
+    <string name="a11y_pick_date">Pick another date</string>
+    <string name="label_start_time">Start Time</string>
+    <string name="chip_custom_time">Custom time</string>
+    <string name="label_visit_days">Days of Visits</string>
+    <string name="helper_visit_days">Select the days this patient usually has a visit.</string>
+    <string name="error_visit_days">Select at least one day.</string>
+    <string name="visit_series_one">Creates 1 visit on %1$s</string>
+    <string name="pin_status_none">No pin</string>
+    <string name="visit_details_title">Visit Details</string>
+    <string name="menu_open_record">Open patient record</string>
+    <string name="action_open_maps">Open in Maps</string>
+    <string name="placeholder_procedures">Try IFT, SLR, TENS…</string>
+    <string name="placeholder_visit_notes">Patient response and home exercises…</string>
+    <string name="visit_completed_title">Visit completed</string>
+    <string name="visit_payment_due_label">Payment due</string>
+    <string name="visit_notes_saved">Visit notes saved</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_change">Change</string>
+    <string name="payments_title">Payments</string>
+    <string name="payments_overview">%1$s overview</string>
+    <string name="payments_collected_month">Collected this month</string>
+    <string name="payments_nothing_pending">Nothing pending. Every completed visit is paid.</string>
+    <string name="payments_needs_collection">Needs collection</string>
+    <string name="payments_all_collected">All payments collected.</string>
+    <string name="payments_recent">Recent payments</string>
+    <string name="action_view_all">View all</string>
+    <string name="action_collect">Collect</string>
+    <string name="record_title">Patient Record</string>
+    <string name="record_total_paid">Total paid: %1$s</string>
+    <string name="record_pay_visit_on">Visit on %1$s</string>
+    <string name="section_payments_security">Payments &amp; security</string>
+    <!-- Patient payment and visit dates -->
+    <string name="summary_payment_due">Payment due</string>
+    <string name="summary_visits_completed">visits completed</string>
+    <string name="action_view_payments">View payments</string>
+    <string name="action_view_visits">View visits</string>
+    <string name="label_start_date">Start Date</string>
+    <string name="label_end_date">End Date</string>
+    <string name="a11y_end_date">End date %1$s. Tap to change.</string>
+    <string name="chip_same_day">Same day</string>
+    <string name="error_visit_none">No visit falls on the chosen days. Change the dates or days.</string>
+    <string name="error_visit_count_max">That’s more than %1$d visits. Choose a shorter period.</string>
+    <string name="label_amount_received">Amount Received</string>
+    <string name="pay_clears_bill">Clears the full bill.</string>
+    <string name="pay_stays_due">%1$s will stay due.</string>
+    <string name="pay_more_than_bill">%1$s more than the bill.</string>
+    <string name="pay_less_than_bill">Less than the bill of %1$s.</string>
+    <string name="pay_unpaid_visits">Unpaid visits</string>
+    <string name="pay_total_bill">Total bill</string>
+    <string name="pay_nothing_due_title">No payment due</string>
+    <string name="pay_nothing_due_body">All visits for %1$s are paid.</string>
+    <string name="settle_title">Save %1$s as Full Payment?</string>
+    <string name="settle_body">The bill for this visit is %1$s. Nothing will stay due.</string>
+    <string name="action_save_amount">Save %1$s</string>
+    <string name="action_change_amount">Change amount</string>
+    <string name="visit_series_total">%1$s × %2$d visits = %3$s</string>
+    <!-- Theme -->
+    <string name="section_appearance">Appearance</string>
+    <string name="row_theme">Theme</string>
+    <string name="row_theme_sub_system">Follows your phone’s setting</string>
+    <string name="row_theme_sub_light">Always light</string>
+    <string name="row_theme_sub_dark">Always dark</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <!-- Reschedule -->
+    <string name="resched_title">Reschedule</string>
+    <string name="resched_visits">Visits to Move</string>
+    <string name="resched_single">Single day</string>
+    <string name="resched_multiple">Multiple days</string>
+    <string name="resched_visit">Visit to Move</string>
+    <string name="resched_visit_helper">Tap the visit you want to move.</string>
+    <string name="resched_visits_helper">Tick the days to move.</string>
+    <string name="resched_from_today">From today</string>
+    <string name="resched_missed">Missed</string>
+    <string name="resched_this">This visit</string>
+    <string name="resched_later">This and later</string>
+    <string name="resched_all">All scheduled</string>
+    <string name="resched_new_date">New Date</string>
+    <string name="resched_new_date_helper">The other visits move by the same number of days.</string>
+    <string name="a11y_new_date">New date %1$s. Tap to change.</string>
+    <string name="chip_plus_week">+1 week</string>
+    <string name="resched_time">Time</string>
+    <string name="resched_keep_time">Keep time</string>
+    <string name="resched_change_time">Change time</string>
+    <string name="resched_no_change">Pick a new date or time.</string>
+    <string name="resched_pick_one">Select at least one visit to move.</string>
+    <string name="resched_past">Some visits would move into the past. Choose a later date.</string>
+    <string name="resched_summary_one">Moves the visit from %1$s to %2$s.</string>
+    <string name="resched_none_title">No visits to move</string>
+    <string name="resched_none_body">Only scheduled visits can be rescheduled.</string>
+    <string name="action_reschedule_visit">Reschedule visit</string>
+    <!-- Daily visits card -->
+    <string name="daily_title">Today</string>
+    <string name="daily_checked_in">%1$d checked in</string>
+    <string name="daily_to_go">%1$d to go</string>
+    <string name="daily_all_done">All visits done for today. Nice work.</string>
     <plurals name="error_otp_limit">
         <item quantity="one">Too many OTP requests. Try again in %1$d minute.</item>
         <item quantity="other">Too many OTP requests. Try again in %1$d minutes.</item>
-    </plurals>
-    <plurals name="home_summary_progress">
-        <item quantity="one">%1$d of %2$d visit done</item>
-        <item quantity="other">%1$d of %2$d visits done</item>
     </plurals>
     <plurals name="patients_count">
         <item quantity="one">%1$d patient</item>
@@ -322,16 +410,60 @@
         <item quantity="one">%1$d year · %2$s</item>
         <item quantity="other">%1$d years · %2$s</item>
     </plurals>
-    <plurals name="record_visits_summary">
-        <item quantity="one">%1$d visit · last on %2$s</item>
-        <item quantity="other">%1$d visits · last on %2$s</item>
-    </plurals>
-    <plurals name="record_visits_summary_next">
-        <item quantity="one">%1$d visit · next on %2$s</item>
-        <item quantity="other">%1$d visits · next on %2$s</item>
-    </plurals>
     <plurals name="delete_patient_body">
         <item quantity="one">This permanently deletes the patient’s details and %1$d visit, including any payment record. You can’t undo this.</item>
         <item quantity="other">This permanently deletes the patient’s details and %1$d visits, including any payment records. You can’t undo this.</item>
+    </plurals>
+    <plurals name="summary_from_patients">
+        <item quantity="one">from %1$d patient</item>
+        <item quantity="other">from %1$d patients</item>
+    </plurals>
+    <plurals name="summary_from_visits">
+        <item quantity="one">from %1$d visit</item>
+        <item quantity="other">from %1$d visits</item>
+    </plurals>
+    <plurals name="payments_pending_from">
+        <item quantity="one">%1$s pending from %2$d visit</item>
+        <item quantity="other">%1$s pending from %2$d visits</item>
+    </plurals>
+    <plurals name="visit_series_many">
+        <item quantity="one">Creates %1$d visit, %2$s to %3$s</item>
+        <item quantity="other">Creates %1$d visits, %2$s to %3$s</item>
+    </plurals>
+    <plurals name="visit_save_many">
+        <item quantity="one">Save %1$d visit</item>
+        <item quantity="other">Save %1$d visits</item>
+    </plurals>
+    <plurals name="visits_saved">
+        <item quantity="one">%1$d visit saved, starting %2$s</item>
+        <item quantity="other">%1$d visits saved, starting %2$s</item>
+    </plurals>
+    <plurals name="chip_weeks">
+        <item quantity="one">%1$d week</item>
+        <item quantity="other">%1$d weeks</item>
+    </plurals>
+    <plurals name="pay_unpaid_count">
+        <item quantity="one">%1$d unpaid visit</item>
+        <item quantity="other">%1$d unpaid visits</item>
+    </plurals>
+    <plurals name="chip_plus_days">
+        <item quantity="one">+%1$d day</item>
+        <item quantity="other">+%1$d days</item>
+    </plurals>
+    <plurals name="resched_open_count">
+        <item quantity="one">%1$d scheduled visit</item>
+        <item quantity="other">%1$d scheduled visits</item>
+    </plurals>
+    <plurals name="resched_summary_many">
+        <item quantity="one">Moves %1$d visit. New dates: %2$s to %3$s.</item>
+        <item quantity="other">Moves %1$d visits. New dates: %2$s to %3$s.</item>
+    </plurals>
+    <plurals name="action_move_visits">
+        <item quantity="one">Move %1$d visit</item>
+        <item quantity="other">Move %1$d visits</item>
+    </plurals>
+    <plurals name="visits_rescheduled">
+        <item quantity="one">%1$d visit rescheduled</item>
+        <item quantity="other">%1$d visits rescheduled</item>
     </plurals>
 </resources>

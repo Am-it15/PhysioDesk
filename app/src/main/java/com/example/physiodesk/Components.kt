@@ -5,20 +5,23 @@ package com.example.physiodesk
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -27,15 +30,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneOffset
 
-// Shared UI pieces used by every screen.
+// Shared UI pieces, styled after the Figma Make design.
 
 /** Keeps content readable on wide screens: full width on phones, max 640dp on tablets. */
 fun Modifier.readable(): Modifier = this.widthIn(max = 640.dp).fillMaxWidth()
+
+private val Pill = RoundedCornerShape(percent = 50)
 
 @Composable
 fun AppTopBar(
@@ -43,34 +49,49 @@ fun AppTopBar(
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    TopAppBar(
-        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    CenterAlignedTopAppBar(
+        title = { Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         navigationIcon = {
             if (onBack != null) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
+                    Icon(AppIcons.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
                 }
             }
         },
         actions = actions,
+        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
     )
 }
 
-/** Screen header: optional eyebrow, title, optional subtitle. */
+/** Small uppercase label in primary blue, like "UP NEXT" or "MON, 19 OCT". */
+@Composable
+fun Eyebrow(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
+    Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = color, modifier = modifier)
+}
+
+/** Grey uppercase label that groups form fields, like "ABOUT YOU". */
+@Composable
+fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(top = 12.dp, bottom = 2.dp),
+    )
+}
+
 @Composable
 fun ScreenTitle(title: String, modifier: Modifier = Modifier, subtitle: String? = null, eyebrow: String? = null) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (eyebrow != null) {
-            Text(eyebrow, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        }
-        Text(title, style = MaterialTheme.typography.headlineMedium)
+        if (eyebrow != null) Eyebrow(eyebrow)
+        Text(title, style = MaterialTheme.typography.headlineSmall)
         if (subtitle != null) {
             Text(subtitle, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
-/** Main action. Shows a spinner and loading text while busy. */
+/** Main action: blue pill. Shows a spinner and loading text while busy. */
 @Composable
 fun PrimaryButton(
     text: String,
@@ -79,38 +100,95 @@ fun PrimaryButton(
     enabled: Boolean = true,
     loading: Boolean = false,
     loadingText: String = text,
+    icon: ImageVector? = null,
+    trailingIcon: ImageVector? = null,
+    compact: Boolean = false,
+    fillWidth: Boolean = true,
 ) {
     Button(
         onClick = onClick,
         enabled = enabled && !loading,
-        shape = MaterialTheme.shapes.medium,
-        modifier = modifier.fillMaxWidth().heightIn(min = 52.dp),
+        shape = Pill,
+        contentPadding = PaddingValues(horizontal = 20.dp),
+        modifier = modifier.then(if (fillWidth) Modifier.fillMaxWidth() else Modifier).heightIn(min = if (compact) 44.dp else 52.dp),
     ) {
         if (loading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(18.dp),
-                strokeWidth = 2.dp,
-                color = LocalContentColor.current,
-            )
-            Spacer(Modifier.width(12.dp))
-            Text(loadingText)
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+            Spacer(Modifier.width(10.dp))
+            Text(loadingText, maxLines = 1)
         } else {
-            Text(text)
+            if (icon != null) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (trailingIcon != null) {
+                Spacer(Modifier.width(6.dp))
+                Icon(trailingIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
         }
     }
 }
 
+/** Second choice: white pill with a thin border and blue text. */
 @Composable
-fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun SecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+    compact: Boolean = false,
+    fillWidth: Boolean = true,
+) {
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        shape = MaterialTheme.shapes.medium,
-        modifier = modifier.fillMaxWidth().heightIn(min = 52.dp),
-    ) { Text(text) }
+        shape = Pill,
+        border = BorderStroke(1.dp, designColors().secondaryButtonBorder),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            contentColor = MaterialTheme.colorScheme.primary,
+        ),
+        contentPadding = PaddingValues(horizontal = 18.dp),
+        modifier = modifier.then(if (fillWidth) Modifier.fillMaxWidth() else Modifier).heightIn(min = if (compact) 44.dp else 52.dp),
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(19.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
-/** Text field with label, helper below, and an error that replaces the helper. */
+@Composable
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+    errorContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+    focusedBorderColor = MaterialTheme.colorScheme.primary,
+)
+
+@Composable
+private fun FieldLabel(text: String) {
+    Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f))
+}
+
+@Composable
+private fun SupportText(helper: String?, error: String?) {
+    val support = error ?: helper
+    if (support != null) {
+        Text(
+            support,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Text field with the label above it (design style), helper below, and an error that replaces the helper. */
 @Composable
 fun FormField(
     value: String,
@@ -131,30 +209,28 @@ fun FormField(
     trailing: (@Composable () -> Unit)? = null,
     onDone: (() -> Unit)? = null,
 ) {
-    val support = error ?: helper
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label) },
-        placeholder = if (placeholder != null) { { Text(placeholder) } } else null,
-        prefix = if (prefix != null) { { Text(prefix) } } else null,
-        suffix = if (suffix != null) { { Text(suffix) } } else null,
-        leadingIcon = leading,
-        trailingIcon = trailing,
-        supportingText = if (support != null) { { Text(support) } } else null,
-        isError = error != null,
-        singleLine = singleLine,
-        minLines = if (singleLine) 1 else 2,
-        enabled = enabled,
-        shape = MaterialTheme.shapes.medium,
-        keyboardOptions = KeyboardOptions(
-            keyboardType = keyboardType,
-            capitalization = capitalization,
-            imeAction = imeAction,
-        ),
-        keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
-        modifier = modifier.fillMaxWidth(),
-    )
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FieldLabel(label)
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = if (placeholder != null) { { Text(placeholder) } } else null,
+            prefix = if (prefix != null) { { Text(prefix, fontWeight = FontWeight.SemiBold) } } else null,
+            suffix = if (suffix != null) { { Text(suffix) } } else null,
+            leadingIcon = leading,
+            trailingIcon = trailing,
+            isError = error != null,
+            singleLine = singleLine,
+            minLines = if (singleLine) 1 else 3,
+            enabled = enabled,
+            shape = MaterialTheme.shapes.small,
+            colors = fieldColors(),
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType, capitalization = capitalization, imeAction = imeAction),
+            keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        SupportText(helper, error)
+    }
 }
 
 /**
@@ -169,6 +245,7 @@ fun MedicalField(
     modifier: Modifier = Modifier,
     helper: String? = null,
     error: String? = null,
+    placeholder: String? = null,
 ) {
     var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
     LaunchedEffect(value) {
@@ -178,33 +255,33 @@ fun MedicalField(
     val suggestions = remember(field.text, cursorAtEnd) {
         if (cursorAtEnd) MedicalTerms.suggest(field.text) else emptyList()
     }
-    val support = error ?: helper
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FieldLabel(label)
         OutlinedTextField(
             value = field,
             onValueChange = {
                 field = it
                 if (it.text != value) onValueChange(it.text)
             },
-            label = { Text(label) },
-            supportingText = if (support != null) { { Text(support) } } else null,
+            placeholder = if (placeholder != null) { { Text(placeholder) } } else null,
             isError = error != null,
             minLines = 2,
-            shape = MaterialTheme.shapes.medium,
+            shape = MaterialTheme.shapes.small,
+            colors = fieldColors(),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             modifier = Modifier.fillMaxWidth(),
         )
         if (suggestions.isNotEmpty()) {
             Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                shape = MaterialTheme.shapes.small,
+                border = BorderStroke(1.dp, designColors().chipSelectedBorder),
+                shadowElevation = 4.dp,
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Column {
-                    suggestions.forEach { s ->
-                        Text(
-                            text = stringResource(R.string.sugg_row, s.term.short, s.term.full),
-                            style = MaterialTheme.typography.bodyMedium,
+                    suggestions.forEachIndexed { i, s ->
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
@@ -212,40 +289,61 @@ fun MedicalField(
                                     field = TextFieldValue(next, TextRange(next.length))
                                     onValueChange(next)
                                 }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                        )
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(s.term.short, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                s.term.full,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Icon(AppIcons.Plus, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        }
+                        if (i < suggestions.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
+            }
+        }
+        SupportText(helper, error)
+    }
+}
+
+/** Section title with an optional text action on the right ("View all"). */
+@Composable
+fun SectionHeader(title: String, modifier: Modifier = Modifier, actionText: String? = null, onAction: () -> Unit = {}) {
+    Row(modifier = modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        if (actionText != null) {
+            TextButton(onClick = onAction, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                Text(actionText, style = MaterialTheme.typography.labelMedium)
             }
         }
     }
 }
 
 @Composable
-fun SectionHeading(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(top = 8.dp),
-    )
-}
+fun SectionHeading(text: String, modifier: Modifier = Modifier) = SectionHeader(text, modifier.padding(top = 4.dp))
 
-/** Status label such as "Checked in" or "₹500 due". */
+/** Status pill such as "Checked in" or "₹500 due". */
 @Composable
 fun StatusChip(text: String, tone: StatusTone, modifier: Modifier = Modifier) {
     val colors = toneColors(tone)
-    Surface(color = colors.container, contentColor = colors.content, shape = MaterialTheme.shapes.small, modifier = modifier) {
+    Surface(color = colors.container, contentColor = colors.content, shape = Pill, modifier = modifier) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
 }
 
-/** Banner for something to fix, with an optional action. */
+/** Inline banner with an icon, one sentence and an optional action. */
 @Composable
 fun InfoBanner(
     text: String,
@@ -253,17 +351,146 @@ fun InfoBanner(
     actionText: String? = null,
     onAction: () -> Unit = {},
     tone: StatusTone = StatusTone.Warning,
+    icon: ImageVector? = null,
 ) {
     val colors = toneColors(tone)
-    Surface(color = colors.container, contentColor = colors.content, shape = MaterialTheme.shapes.medium, modifier = modifier.fillMaxWidth()) {
+    Surface(color = colors.container, contentColor = colors.content, shape = MaterialTheme.shapes.small, modifier = modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(text = text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
-            if (actionText != null) {
-                TextButton(onClick = onAction) { Text(actionText, color = colors.content) }
+            if (icon != null) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(10.dp))
             }
+            Text(text = text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 10.dp))
+            if (actionText != null) {
+                TextButton(onClick = onAction) { Text(actionText, color = colors.content, style = MaterialTheme.typography.labelLarge) }
+            }
+        }
+    }
+}
+
+/** White card with a thin border and a very soft shadow. */
+@Composable
+fun AppCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    shape: Shape = RoundedCornerShape(16.dp),
+    color: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(shape = shape, color = color, border = BorderStroke(1.dp, borderColor), shadowElevation = 1.dp, modifier = modifier) {
+        Column(modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier, content = content)
+    }
+}
+
+/** Dashboard card: icon tile, small label, big value with an optional suffix ("/30"), and a caption. */
+@Composable
+fun SummaryCard(
+    icon: ImageVector,
+    tone: StatusTone,
+    label: String,
+    value: String,
+    caption: String,
+    modifier: Modifier = Modifier,
+    suffix: String? = null,
+    onClick: (() -> Unit)? = null,
+    action: String? = null,
+) {
+    val colors = toneColors(tone)
+    AppCard(modifier = modifier, onClick = onClick, shape = MaterialTheme.shapes.large) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Box(
+                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(colors.container),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = colors.content, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 2.dp)) {
+                Text(value, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                if (suffix != null) {
+                    Text(
+                        suffix,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 2.dp, bottom = 2.dp),
+                    )
+                }
+            }
+            Text(caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            if (action != null) {
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(action, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Icon(AppIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+    }
+}
+
+/** Thin rounded progress bar. */
+@Composable
+fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
+    Box(modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(color))
+    }
+}
+
+/** Round icon in a light-blue circle with a label underneath (Call, Directions, New visit). */
+@Composable
+fun RoundAction(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, circle: Color = MaterialTheme.colorScheme.primaryContainer) {
+    Column(
+        modifier = modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(circle), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        }
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    }
+}
+
+/** Card-shaped button with an icon in a circle and a label (Directions, Call). */
+@Composable
+fun ActionCard(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.heightIn(min = 60.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+/** Bottom bar for forms: thin top border, white background, buttons side by side. */
+@Composable
+fun StickyActions(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = modifier.fillMaxWidth()) {
+        Column {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                content = content,
+            )
         }
     }
 }
@@ -275,17 +502,24 @@ fun EmptyState(
     modifier: Modifier = Modifier,
     actionText: String? = null,
     onAction: () -> Unit = {},
+    icon: ImageVector? = null,
 ) {
     Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (icon != null) {
+            Box(Modifier.size(54.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+            }
+            Spacer(Modifier.height(4.dp))
+        }
         Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         if (actionText != null) {
             Spacer(Modifier.height(8.dp))
-            FilledTonalButton(onClick = onAction, shape = MaterialTheme.shapes.medium) { Text(actionText) }
+            PrimaryButton(text = actionText, onClick = onAction, compact = true, modifier = Modifier.widthIn(max = 240.dp))
         }
     }
 }
@@ -300,47 +534,64 @@ fun LoadingBox(modifier: Modifier = Modifier) {
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
 }
 
-/** Label above a value, for read-only details. Shows "Not added" when empty. */
+/** Label above a value with a divider below. Shows "Not added" when empty. */
 @Composable
-fun DetailRow(label: String, value: String?, modifier: Modifier = Modifier) {
-    Column(modifier = modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val empty = value.isNullOrBlank()
-        Text(
-            text = if (empty) stringResource(R.string.value_not_added) else value.orEmpty(),
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (empty) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
-        )
+fun DetailRow(label: String, value: String?, modifier: Modifier = Modifier, divider: Boolean = true, valueColor: Color = Color.Unspecified) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val empty = value.isNullOrBlank()
+            Text(
+                text = if (empty) stringResource(R.string.value_not_added) else value.orEmpty(),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = when {
+                    empty -> MaterialTheme.colorScheme.outline
+                    valueColor != Color.Unspecified -> valueColor
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
+            )
+        }
+        if (divider) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
-/** Settings-style row: title, optional subtitle, optional trailing content. */
+/** Settings row: icon tile, title, subtitle, and a chevron or a trailing control. */
 @Composable
 fun SettingRow(
     title: String,
     subtitle: String? = null,
+    icon: ImageVector? = null,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val base = Modifier.fillMaxWidth()
     Row(
-        modifier = (if (onClick != null) base.clickable(onClick = onClick) else base).padding(horizontal = 20.dp, vertical = 14.dp),
+        modifier = (if (onClick != null) base.clickable(onClick = onClick) else base).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) {
+            Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+        }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = MaterialTheme.typography.titleSmall)
             if (subtitle != null) {
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (trailing != null) {
             Spacer(Modifier.width(12.dp))
             trailing()
+        } else if (onClick != null) {
+            Icon(AppIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp))
         }
     }
 }
 
-/** Round photo, or initials when there is no photo. */
+/** Round photo, or initials on a soft blue gradient when there is no photo. */
 @Composable
 fun Avatar(name: String, bitmap: ImageBitmap?, size: Dp, modifier: Modifier = Modifier) {
     if (bitmap != null) {
@@ -351,14 +602,16 @@ fun Avatar(name: String, bitmap: ImageBitmap?, size: Dp, modifier: Modifier = Mo
             modifier = modifier.size(size).clip(CircleShape),
         )
     } else {
+        val d = designColors()
         Box(
-            modifier = modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+            modifier = modifier.size(size).clip(CircleShape).background(Brush.linearGradient(listOf(d.avatarStart, d.avatarEnd))),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = Fmt.initials(name),
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                style = if (size >= 56.dp) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall,
+                style = if (size >= 56.dp) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
             )
         }
     }
@@ -374,13 +627,47 @@ fun PatientAvatar(patient: Patient?, size: Dp, modifier: Modifier = Modifier) {
     Avatar(name = patient?.fullName ?: "", bitmap = bitmap, size = size, modifier = modifier)
 }
 
-/** Small icon + text button used for Call and Directions. */
+/** Selectable chip with 12dp corners: light blue when selected. */
 @Composable
-fun IconTextButton(text: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    FilledTonalButton(onClick = onClick, enabled = enabled, shape = MaterialTheme.shapes.medium, modifier = modifier) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(text, maxLines = 1)
+fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val d = designColors()
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        selected = selected,
+        onClick = onClick,
+        shape = MaterialTheme.shapes.small,
+        color = if (selected) scheme.primaryContainer else scheme.surfaceContainerLowest,
+        contentColor = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+        border = BorderStroke(1.dp, if (selected) d.chipSelectedBorder else d.chipBorder),
+        modifier = modifier.heightIn(min = 42.dp),
+    ) {
+        Box(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Row of choice chips that scrolls sideways if it doesn't fit. */
+@Composable
+fun <T> ChoiceChips(options: List<Pair<T, String>>, selected: T?, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        options.forEach { (value, label) -> ChoiceChip(label, value == selected, { onSelect(value) }) }
+    }
+}
+
+/** Choice chips in an even grid (time slots). */
+@Composable
+fun <T> ChipGrid(options: List<Pair<T, String>>, selected: T?, onSelect: (T) -> Unit, modifier: Modifier = Modifier, columns: Int = 3) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.chunked(columns).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (value, label) -> ChoiceChip(label, value == selected, { onSelect(value) }, Modifier.weight(1f)) }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
     }
 }
 
@@ -442,17 +729,4 @@ fun PickTimeDialog(initial: LocalTime, onPick: (LocalTime) -> Unit, onDismiss: (
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
         text = { TimePicker(state = state) },
     )
-}
-
-/** Row of selectable chips that scrolls sideways if it doesn't fit. */
-@Composable
-fun <T> ChoiceChips(options: List<Pair<T, String>>, selected: T?, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        options.forEach { (value, label) ->
-            FilterChip(selected = value == selected, onClick = { onSelect(value) }, label = { Text(label) })
-        }
-    }
 }

@@ -9,48 +9,72 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.util.Locale
 
-// New Visit: 3 steps — Patient, Medical, Visit.
+// New Visit: 3 steps — Patient, Medical, Visit. The Visit step takes a start date, an end date and the
+// days of the week (all selected by default), and creates one visit on each matching day.
+
+/** Most visits one save can create. */
+const val MAX_VISITS = 120
+
+/** End date shortcuts: same day, or 1, 2, 4 or 8 weeks from the start date. */
+private val END_WEEKS = listOf(0, 1, 2, 4, 8)
+
+private fun endFor(start: LocalDate, weeks: Int): LocalDate = if (weeks == 0) start else start.plusDays(7L * weeks - 1)
 
 @Composable
 fun NewVisitScreen(presetPatientId: String?, onClose: () -> Unit, onSaved: (visitId: String) -> Unit, onViewVisit: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val scheme = MaterialTheme.colorScheme
     val profile by Repo.profile.collectAsState()
     val patients by Repo.patients.collectAsState()
     val visits by Repo.visits.collectAsState()
 
-    var step by remember { mutableStateOf(0) }
+    // New visit from the + button: straight to the new patient form (no patient list).
+    // New visit from a patient's record: that patient is already known, so start at Medical.
+    val firstStep = if (presetPatientId != null && Repo.patient(presetPatientId) != null) 1 else 0
+    var step by remember { mutableStateOf(firstStep) }
     var existingId by remember { mutableStateOf(presetPatientId) }
-    var addingNew by remember { mutableStateOf(false) }
-    var draft by remember { mutableStateOf(Repo.patient(presetPatientId)?.toDraft() ?: PatientDraft()) }
+    val initialDraft = remember { Repo.patient(presetPatientId)?.toDraft() ?: PatientDraft() }
+    var draft by remember { mutableStateOf(initialDraft) }
     var photo by remember { mutableStateOf<Bitmap?>(null) }
-    var search by remember { mutableStateOf("") }
     var errors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var formError by remember { mutableStateOf<String?>(null) }
     var duplicateOf by remember { mutableStateOf<Patient?>(null) }
@@ -61,20 +85,38 @@ fun NewVisitScreen(presetPatientId: String?, onClose: () -> Unit, onSaved: (visi
     var showPhotoDialog by remember { mutableStateOf(false) }
 
     // Visit step
-    val now = remember { LocalTime.now(Fmt.zone) }
-    var date by remember { mutableStateOf(LocalDate.now(Fmt.zone)) }
-    var time by remember { mutableStateOf<LocalTime?>(nextHalfHour(now)) }
+    val today = remember { LocalDate.now(Fmt.zone) }
+    var startDate by remember { mutableStateOf(today) }
+    var endDate by remember { mutableStateOf(today) }
+    var endWeeks by remember { mutableStateOf<Int?>(0) } // shortcut in use; null when a date was picked
+    var time by remember { mutableStateOf(timeSlots(today, today).first()) }
     var duration by remember { mutableStateOf(profile?.defaultDurationMin ?: 45) }
     var customDuration by remember { mutableStateOf(false) }
     var durationText by remember { mutableStateOf("") }
     var feeText by remember { mutableStateOf(profile?.defaultFee?.toString().orEmpty()) }
     var visitNotes by remember { mutableStateOf("") }
-    var showDatePicker by remember { mutableStateOf(false) }
+    var days by remember { mutableStateOf(DayOfWeek.values().toSet()) }
+    var showStartPicker by remember { mutableStateOf(false) }
+    var showEndPicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
 
+    LaunchedEffect(profile?.defaultFee) {
+        if (feeText.isBlank()) profile?.defaultFee?.let { feeText = it.toString() }
+    }
+
     val existing = patients[existingId ?: ""]
-    val dirty = step > 0 || addingNew || draft != PatientDraft() || photo != null
     val photoBitmap = remember(photo) { photo?.asImageBitmap() }
+    val plannedDates = remember(startDate, endDate, days) { visitDates(startDate, endDate, days) }
+
+    /** New start date: its weekday gets selected, and the end date keeps its shortcut or stays after the start. */
+    fun setStart(picked: LocalDate) {
+        startDate = picked
+        days = days + picked.dayOfWeek
+        val weeks = endWeeks
+        endDate = if (weeks != null) endFor(picked, weeks) else if (endDate.isBefore(picked)) picked else endDate
+    }
+    val scroll = rememberScrollState()
+    LaunchedEffect(step) { scroll.scrollTo(0) }
 
     // Location for the address
     var locateRequest by remember { mutableStateOf(0) }
@@ -114,36 +156,30 @@ fun NewVisitScreen(presetPatientId: String?, onClose: () -> Unit, onSaved: (visi
         if (uri != null) scope.launch { photo = withContext(Dispatchers.IO) { Img.decode(context, uri) } ?: photo }
     }
 
+    val dirty = draft != initialDraft || photo != null
     fun goBack() {
         when {
-            step > 0 -> step -= 1
-            addingNew && presetPatientId == null && existingId == null -> {
-                if (dirty && draft != PatientDraft()) showDiscard = true else addingNew = false
-            }
+            step > firstStep -> step -= 1
             dirty -> showDiscard = true
             else -> onClose()
         }
     }
-    BackHandler(enabled = !saving && (step > 0 || dirty)) { goBack() }
+    BackHandler(enabled = !saving && (step > firstStep || dirty)) { goBack() }
 
     fun next() {
         formError = null
         when (step) {
             0 -> {
-                if (existingId != null) {
-                    step = 1
-                } else if (!addingNew) {
-                    formError = context.getString(R.string.visit_patient_required)
-                } else {
-                    errors = validatePatient(context, draft)
-                    if (errors.isNotEmpty()) return
+                errors = validatePatient(context, draft)
+                if (errors.isNotEmpty()) return
+                if (existingId == null) {
                     val dup = Repo.patientByMobile(draft.mobile)
                     if (dup != null && !duplicateChecked) {
                         duplicateOf = dup
                         return
                     }
-                    step = 1
                 }
+                step = 1
             }
             1 -> {
                 errors = validateMedical(context, draft)
@@ -156,14 +192,18 @@ fun NewVisitScreen(presetPatientId: String?, onClose: () -> Unit, onSaved: (visi
         if (saving) return
         formError = null
         val e = mutableMapOf<String, String>()
-        val visitTime = time
-        if (visitTime == null) e["time"] = context.getString(R.string.error_time)
         val minutes = if (customDuration) durationText.toIntOrNull() else duration
         if (minutes == null || minutes !in 5..480) e["duration"] = context.getString(R.string.error_duration)
         val fee = feeText.toIntOrNull()
         if (fee == null || fee !in 0..100000) e["fee"] = context.getString(R.string.error_visit_fee)
+        val dates = plannedDates
+        when {
+            days.isEmpty() -> e["days"] = context.getString(R.string.error_visit_days)
+            dates.isEmpty() -> formError = context.getString(R.string.error_visit_none)
+            dates.size > MAX_VISITS -> formError = context.getString(R.string.error_visit_count_max, MAX_VISITS)
+        }
         errors = e
-        if (e.isNotEmpty() || visitTime == null || minutes == null || fee == null) return
+        if (e.isNotEmpty() || formError != null || minutes == null || fee == null || dates.isEmpty()) return
         saving = true
         scope.launch {
             try {
@@ -187,14 +227,16 @@ fun NewVisitScreen(presetPatientId: String?, onClose: () -> Unit, onSaved: (visi
                     patient = Repo.setPhoto(patient, pendingPhoto)
                     photo = null
                 }
-                val at = date.atTime(visitTime).atZone(Fmt.zone).toInstant()
-                val visit = Repo.createVisit(patient.id, at, minutes, fee, patient.latitude, patient.longitude, visitNotes)
-                Snack.show(
-                    message = context.getString(R.string.visit_saved, Fmt.date(at), Fmt.time(at)),
-                    action = context.getString(R.string.action_view),
-                    onAction = { onViewVisit(visit.id) },
-                )
-                onSaved(visit.id)
+                val times = dates.map { it.atTime(time).atZone(Fmt.zone).toInstant() }
+                val created = Repo.createVisits(patient.id, times, minutes, fee, patient.latitude, patient.longitude, visitNotes)
+                val first = created.minByOrNull { it.scheduledAt } ?: error("No visit created")
+                val message = if (created.size == 1) {
+                    context.getString(R.string.visit_saved, Fmt.date(first.scheduledAt), Fmt.time(first.scheduledAt))
+                } else {
+                    context.resources.getQuantityString(R.plurals.visits_saved, created.size, created.size, Fmt.date(first.scheduledAt))
+                }
+                Snack.show(message = message, action = context.getString(R.string.action_view), onAction = { onViewVisit(first.id) })
+                onSaved(first.id)
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
                 formError = context.getString(
@@ -208,168 +250,154 @@ fun NewVisitScreen(presetPatientId: String?, onClose: () -> Unit, onSaved: (visi
 
     val title = if (existing != null) stringResource(R.string.visit_new_title_for, existing.fullName) else stringResource(R.string.visit_new_title)
     val stepNames = listOf(R.string.step_patient, R.string.step_medical, R.string.step_visit)
+    val saveText = if (plannedDates.size > 1) {
+        context.resources.getQuantityString(R.plurals.visit_save_many, plannedDates.size, plannedDates.size)
+    } else {
+        stringResource(R.string.visit_save)
+    }
 
     Scaffold(
         topBar = { AppTopBar(title, onBack = { goBack() }) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            Surface(tonalElevation = 3.dp) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (step > 0) {
-                        OutlinedButton(onClick = { goBack() }, shape = MaterialTheme.shapes.medium, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
-                            Text(stringResource(R.string.action_back))
-                        }
-                    }
-                    PrimaryButton(
-                        text = stringResource(if (step == 2) R.string.visit_save else R.string.action_next),
-                        onClick = { if (step == 2) save() else next() },
-                        loading = saving,
-                        loadingText = stringResource(R.string.visit_saving),
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+            StickyActions {
+                SecondaryButton(
+                    text = stringResource(R.string.action_back),
+                    onClick = { goBack() },
+                    enabled = !saving,
+                    modifier = Modifier.weight(0.8f),
+                )
+                PrimaryButton(
+                    text = if (step == 2) saveText else stringResource(R.string.action_next),
+                    onClick = { if (step == 2) save() else next() },
+                    loading = saving,
+                    loadingText = stringResource(R.string.visit_saving),
+                    modifier = Modifier.weight(1.3f),
+                )
             }
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
             Column(
-                modifier = Modifier.readable().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.readable().verticalScroll(scroll).padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text(
-                    stringResource(R.string.visit_step_progress, step + 1, 3) + " · " + stringResource(stepNames[step]),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                LinearProgressIndicator(progress = { (step + 1) / 3f }, modifier = Modifier.fillMaxWidth())
+                StepIndicator(step, stepNames)
 
                 when (step) {
                     0 -> {
-                        if (existing != null) {
-                            SelectedPatientCard(existing) {
-                                existingId = null
-                                draft = PatientDraft()
-                                addingNew = false
-                                duplicateChecked = false
-                            }
-                        } else if (!addingNew) {
-                            Text(stringResource(R.string.visit_patient_heading), style = MaterialTheme.typography.titleMedium)
-                            FormField(
-                                value = search,
-                                onValueChange = { search = it },
-                                label = stringResource(R.string.visit_patient_search),
-                                leading = { Icon(Icons.Filled.Search, contentDescription = null) },
-                                imeAction = ImeAction.Search,
-                                capitalization = KeyboardCapitalization.Words,
-                            )
-                            val results = remember(search, patients, visits) {
-                                val q = search.trim()
-                                val list = patients.values.toList()
-                                if (q.isEmpty()) list.sortedByDescending { p -> lastVisitAt(p.id, visits.values) }.take(6)
-                                else list.filter { it.matches(q) }.take(8)
-                            }
-                            results.forEach { p ->
-                                PatientRow(p, onClick = {
-                                    existingId = p.id
-                                    draft = p.toDraft()
-                                    step = 1
-                                })
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    addingNew = true
-                                    draft = PatientDraft(fullName = search.takeIf { s -> s.any { it.isLetter() } }.orEmpty())
-                                },
-                                shape = MaterialTheme.shapes.medium,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                            ) {
-                                Icon(Icons.Filled.Add, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.visit_patient_new))
-                            }
-                        } else {
-                            PatientIdentityFields(
-                                draft = draft,
-                                onChange = { draft = it; errors = emptyMap() },
-                                errors = errors,
-                                photo = photoBitmap,
-                                onPhotoClick = { showPhotoDialog = true },
-                                locating = locating,
-                                onUseLocation = onUseLocation,
-                            )
-                        }
+                        Text(stringResource(R.string.visit_patient_details), style = MaterialTheme.typography.titleLarge)
+                        PatientIdentityFields(
+                            draft = draft,
+                            onChange = { draft = it; errors = emptyMap() },
+                            errors = errors,
+                            photo = photoBitmap,
+                            onPhotoClick = { showPhotoDialog = true },
+                            locating = locating,
+                            onUseLocation = onUseLocation,
+                            existingPatient = existing,
+                        )
                     }
                     1 -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(stringResource(R.string.visit_medical_heading), style = MaterialTheme.typography.titleLarge)
+                            Text(stringResource(R.string.visit_medical_required), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                        }
                         if (existing != null) {
                             val last = visitsOfPatient(existing.id, visits.values).firstOrNull()
                             if (last != null) {
-                                InfoBanner(stringResource(R.string.visit_prefill_note, Fmt.date(last.scheduledAt)), tone = StatusTone.Neutral)
+                                InfoBanner(stringResource(R.string.visit_prefill_note, Fmt.date(last.scheduledAt)), tone = StatusTone.Neutral, icon = AppIcons.Clock)
                             }
                         }
-                        Text(stringResource(R.string.visit_medical_required), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         PatientMedicalFields(draft = draft, onChange = { draft = it; errors = emptyMap() }, errors = errors)
                     }
                     else -> {
-                        Text(stringResource(R.string.visit_visit_required), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        SectionHeading(stringResource(R.string.label_date))
-                        val todayDate = LocalDate.now(Fmt.zone)
-                        val dateChoice = when (date) {
-                            todayDate -> 0
-                            todayDate.plusDays(1) -> 1
-                            else -> 2
-                        }
-                        ChoiceChips(
-                            options = listOf(
-                                0 to stringResource(R.string.day_today),
-                                1 to stringResource(R.string.day_tomorrow),
-                                2 to (if (dateChoice == 2) Fmt.date(date) else stringResource(R.string.chip_duration_other)),
-                            ),
-                            selected = dateChoice,
-                            onSelect = {
-                                when (it) {
-                                    0 -> date = todayDate
-                                    1 -> date = todayDate.plusDays(1)
-                                    else -> showDatePicker = true
-                                }
-                            },
-                        )
-                        SectionHeading(stringResource(R.string.label_time))
-                        OutlinedButton(onClick = { showTimePicker = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                            Text(time?.let { Fmt.time(date.atTime(it).atZone(Fmt.zone).toInstant()) } ?: stringResource(R.string.label_time))
-                        }
-                        errors["time"]?.let { ErrorText(it) }
-
-                        SectionHeading(stringResource(R.string.label_duration))
-                        val durationOptions = (listOf(30, 45, 60, 90) + listOfNotNull(profile?.defaultDurationMin)).distinct().sorted()
-                        ChoiceChips(
-                            options = durationOptions.map { it to stringResource(R.string.chip_duration, it) } + (-1 to stringResource(R.string.chip_duration_other)),
-                            selected = if (customDuration) -1 else duration,
-                            onSelect = {
-                                if (it == -1) customDuration = true else {
-                                    customDuration = false
-                                    duration = it
-                                }
-                            },
-                        )
-                        if (customDuration) {
-                            FormField(
-                                value = durationText,
-                                onValueChange = { durationText = Valid.digits(it, 3) },
-                                label = stringResource(R.string.label_duration_custom),
-                                suffix = stringResource(R.string.suffix_min),
-                                keyboardType = KeyboardType.Number,
-                                error = errors["duration"],
+                        Text(stringResource(R.string.visit_schedule_heading), style = MaterialTheme.typography.titleLarge)
+                        LabeledGroup(stringResource(R.string.label_start_date)) {
+                            DateStrip(
+                                selected = startDate,
+                                today = today,
+                                onSelect = { picked -> setStart(picked) },
+                                onOther = { showStartPicker = true },
                             )
-                        } else {
-                            errors["duration"]?.let { ErrorText(it) }
+                        }
+
+                        LabeledGroup(stringResource(R.string.label_end_date)) {
+                            DateField(
+                                text = Fmt.date(endDate),
+                                a11y = stringResource(R.string.a11y_end_date, Fmt.date(endDate)),
+                                onClick = { showEndPicker = true },
+                            )
+                            ChoiceChips(
+                                options = END_WEEKS.map { weeks ->
+                                    weeks to if (weeks == 0) {
+                                        stringResource(R.string.chip_same_day)
+                                    } else {
+                                        context.resources.getQuantityString(R.plurals.chip_weeks, weeks, weeks)
+                                    }
+                                },
+                                selected = endWeeks,
+                                onSelect = { weeks ->
+                                    endWeeks = weeks
+                                    endDate = endFor(startDate, weeks)
+                                    formError = null
+                                },
+                            )
+                        }
+
+                        LabeledGroup(stringResource(R.string.label_visit_days), helper = stringResource(R.string.helper_visit_days)) {
+                            DaySelector(selected = days, onToggle = { day ->
+                                days = if (day in days) days - day else days + day
+                                errors = errors - "days"
+                                formError = null
+                            })
+                            errors["days"]?.let { ErrorText(it) }
+                        }
+                        if (days.isNotEmpty()) SeriesSummary(plannedDates, fee = feeText.toIntOrNull() ?: 0)
+
+                        LabeledGroup(stringResource(R.string.label_start_time)) {
+                            val slots = remember(startDate) { timeSlots(startDate, today) }
+                            val customSelected = time !in slots
+                            ChipGrid(
+                                options = slots.mapIndexed { i, t -> i to timeLabel(t) } +
+                                        (-1 to if (customSelected) timeLabel(time) else stringResource(R.string.chip_custom_time)),
+                                selected = if (customSelected) -1 else slots.indexOf(time),
+                                onSelect = { i -> if (i == -1) showTimePicker = true else time = slots[i] },
+                            )
+                        }
+
+                        LabeledGroup(stringResource(R.string.label_duration)) {
+                            val durationOptions = (listOf(30, 45, 60, 90) + listOfNotNull(profile?.defaultDurationMin)).distinct().sorted()
+                            ChoiceChips(
+                                options = durationOptions.map { it to stringResource(R.string.chip_duration, it) } + (-1 to stringResource(R.string.chip_duration_other)),
+                                selected = if (customDuration) -1 else duration,
+                                onSelect = {
+                                    if (it == -1) {
+                                        customDuration = true
+                                    } else {
+                                        customDuration = false
+                                        duration = it
+                                    }
+                                    errors = errors - "duration"
+                                },
+                            )
+                            if (customDuration) {
+                                FormField(
+                                    value = durationText,
+                                    onValueChange = { durationText = Valid.digits(it, 3) },
+                                    label = stringResource(R.string.label_duration_custom),
+                                    suffix = stringResource(R.string.suffix_min),
+                                    keyboardType = KeyboardType.Number,
+                                    error = errors["duration"],
+                                )
+                            } else {
+                                errors["duration"]?.let { ErrorText(it) }
+                            }
                         }
 
                         FormField(
                             value = feeText,
-                            onValueChange = { feeText = Valid.digits(it, 6) },
+                            onValueChange = { feeText = Valid.digits(it, 6); errors = errors - "fee" },
                             label = stringResource(R.string.label_visit_fee),
                             prefix = stringResource(R.string.prefix_rupee) + " ",
                             helper = profile?.defaultFee?.let { stringResource(R.string.helper_visit_fee, Fmt.rupees(it)) },
@@ -377,20 +405,13 @@ fun NewVisitScreen(presetPatientId: String?, onClose: () -> Unit, onSaved: (visi
                             keyboardType = KeyboardType.Number,
                         )
 
-                        SectionHeading(stringResource(R.string.label_location))
-                        Text(stringResource(R.string.location_patient_address), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(draft.addressLine(), style = MaterialTheme.typography.bodyLarge)
-                        if (draft.latitude != null) {
-                            StatusChip(stringResource(R.string.pin_status_set), StatusTone.Success)
-                        } else {
-                            Text(stringResource(R.string.pin_status_missing), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            OutlinedButton(onClick = onUseLocation, enabled = !locating, shape = MaterialTheme.shapes.medium) {
-                                Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(if (locating) R.string.loc_finding else R.string.loc_use_current))
-                            }
-                            errors["location"]?.let { ErrorText(it) }
-                        }
+                        LocationCard(
+                            address = draft.addressLine(),
+                            hasPin = draft.latitude != null && draft.longitude != null,
+                            locating = locating,
+                            error = errors["location"],
+                            onUseLocation = onUseLocation,
+                        )
 
                         MedicalField(
                             value = visitNotes,
@@ -400,16 +421,32 @@ fun NewVisitScreen(presetPatientId: String?, onClose: () -> Unit, onSaved: (visi
                     }
                 }
                 formError?.let { ErrorText(it) }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(12.dp))
             }
         }
     }
 
-    if (showDatePicker) {
-        PickDateDialog(initial = date, onPick = { picked -> date = picked }, onDismiss = { showDatePicker = false })
+    if (showStartPicker) {
+        PickDateDialog(
+            initial = startDate,
+            onPick = { picked -> setStart(if (picked.isBefore(today)) today else picked) },
+            onDismiss = { showStartPicker = false },
+        )
+    }
+    if (showEndPicker) {
+        PickDateDialog(
+            initial = endDate,
+            onPick = { picked ->
+                val end = if (picked.isBefore(startDate)) startDate else picked
+                endDate = end
+                endWeeks = END_WEEKS.firstOrNull { endFor(startDate, it) == end }
+                formError = null
+            },
+            onDismiss = { showEndPicker = false },
+        )
     }
     if (showTimePicker) {
-        PickTimeDialog(initial = time ?: nextHalfHour(LocalTime.now(Fmt.zone)), onPick = { picked -> time = picked }, onDismiss = { showTimePicker = false })
+        PickTimeDialog(initial = time, onPick = { picked -> time = picked }, onDismiss = { showTimePicker = false })
     }
     if (showPhotoDialog) {
         PhotoDialog(
@@ -442,8 +479,8 @@ fun NewVisitScreen(presetPatientId: String?, onClose: () -> Unit, onSaved: (visi
                 TextButton(onClick = {
                     duplicateOf = null
                     existingId = dup.id
-                    addingNew = false
                     draft = dup.toDraft()
+                    photo = null
                     step = 1
                 }) { Text(stringResource(R.string.dup_use_existing)) }
             },
@@ -472,6 +509,35 @@ fun NewVisitScreen(presetPatientId: String?, onClose: () -> Unit, onSaved: (visi
     }
 }
 
+// ---------------------------------------------------------------------------
+// Visit series and time helpers
+// ---------------------------------------------------------------------------
+
+/** Every date from [start] to [end] (both included) that falls on one of [days]. Looks at most a year ahead. */
+fun visitDates(start: LocalDate, end: LocalDate, days: Set<DayOfWeek>): List<LocalDate> {
+    if (days.isEmpty() || end.isBefore(start)) return emptyList()
+    val yearAhead = start.plusDays(366)
+    val last = if (end.isAfter(yearAhead)) yearAhead else end
+    val out = ArrayList<LocalDate>()
+    var d = start
+    while (!d.isAfter(last)) {
+        if (d.dayOfWeek in days) out.add(d)
+        d = d.plusDays(1)
+    }
+    return out
+}
+
+/** Today: the next five half-hour slots. Other days: common visit times. */
+private fun timeSlots(date: LocalDate, today: LocalDate): List<LocalTime> =
+    if (date == today) {
+        val first = nextHalfHour(LocalTime.now(Fmt.zone))
+        (0 until 5).map { first.plusMinutes(30L * it) }.filter { !it.isBefore(first) }
+    } else {
+        listOf(LocalTime.of(8, 0), LocalTime.of(9, 0), LocalTime.of(10, 0), LocalTime.of(11, 0), LocalTime.of(17, 0))
+    }
+
+fun timeLabel(t: LocalTime): String = Fmt.time(LocalDate.now(Fmt.zone).atTime(t).atZone(Fmt.zone).toInstant())
+
 fun nextHalfHour(t: LocalTime): LocalTime {
     val minutes = t.hour * 60 + t.minute
     val next = ((minutes / 30) + 1) * 30
@@ -497,22 +563,228 @@ fun validatePatient(context: Context, d: PatientDraft): Map<String, String> {
 fun validateMedical(context: Context, d: PatientDraft): Map<String, String> =
     if (d.chiefComplaint.isBlank()) mapOf("chief" to context.getString(R.string.error_chief_complaint)) else emptyMap()
 
+// ---------------------------------------------------------------------------
+// Pieces of the New Visit screen
+// ---------------------------------------------------------------------------
+
+/** "Step 1 of 3 · Patient" with a 3-part progress bar. */
 @Composable
-private fun SelectedPatientCard(patient: Patient, onChange: () -> Unit) {
-    Card(shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            PatientAvatar(patient, 48.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(patient.fullName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(Fmt.mobile(patient.mobile) + " · " + patient.addressArea, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+private fun StepIndicator(step: Int, names: List<Int>) {
+    val scheme = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.visit_step_progress, step + 1, names.size), style = MaterialTheme.typography.labelMedium, color = scheme.primary)
+            Text(" · " + stringResource(names[step]), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            names.indices.forEach { i ->
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(if (i <= step) scheme.primary else scheme.surfaceVariant),
+                )
             }
-            TextButton(onClick = onChange) { Text(stringResource(R.string.visit_patient_change)) }
         }
     }
 }
 
-/** Photo, name, age, gender, mobile and address. Shared by New Visit and Edit Details. */
+/** A small label (and optional helper) above a group of controls. */
+@Composable
+fun LabeledGroup(title: String, helper: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f))
+        if (helper != null) {
+            Text(helper, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        content()
+    }
+}
+
+/** Next 7 days as tiles, plus "Other" for any later date. */
+@Composable
+private fun DateStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDate) -> Unit, onOther: () -> Unit) {
+    val dates = remember(today) { (0L..6L).map { today.plusDays(it) } }
+    val otherSelected = selected !in dates
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        dates.forEach { d ->
+            DateTile(
+                top = d.dayOfMonth.toString(),
+                bottom = if (d == today) stringResource(R.string.day_today) else d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH),
+                selected = d == selected,
+                a11y = Fmt.date(d),
+                onClick = { onSelect(d) },
+            )
+        }
+        DateTile(
+            top = if (otherSelected) selected.dayOfMonth.toString() else null,
+            bottom = if (otherSelected) selected.month.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH) else stringResource(R.string.chip_duration_other),
+            selected = otherSelected,
+            a11y = if (otherSelected) Fmt.date(selected) else stringResource(R.string.a11y_pick_date),
+            onClick = onOther,
+        )
+    }
+}
+
+@Composable
+private fun DateTile(top: String?, bottom: String, selected: Boolean, a11y: String, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        selected = selected,
+        onClick = onClick,
+        shape = RoundedCornerShape(15.dp),
+        color = if (selected) scheme.primary else scheme.surfaceContainerLowest,
+        contentColor = if (selected) scheme.onPrimary else scheme.onSurface,
+        border = if (selected) null else BorderStroke(1.dp, scheme.outlineVariant),
+        shadowElevation = if (selected) 4.dp else 0.dp,
+        modifier = Modifier.size(width = 58.dp, height = 68.dp).semantics { contentDescription = a11y },
+    ) {
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            if (top != null) {
+                Text(top, style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp))
+            } else {
+                Icon(AppIcons.Calendar, contentDescription = null, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.height(3.dp))
+            Text(
+                bottom.uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.4.sp),
+                color = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** Mon–Sun toggles in a 4-column grid. */
+@Composable
+private fun DaySelector(selected: Set<DayOfWeek>, onToggle: (DayOfWeek) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        DayOfWeek.values().toList().chunked(4).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { day -> DayTile(day, day in selected, { onToggle(day) }, Modifier.weight(1f)) }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayTile(day: DayOfWeek, on: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val d = designColors()
+    val short = day.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH)
+    val full = day.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)
+    Surface(
+        checked = on,
+        onCheckedChange = { onToggle() },
+        shape = RoundedCornerShape(12.dp),
+        color = if (on) scheme.primaryContainer else scheme.surfaceContainerLowest,
+        contentColor = if (on) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+        border = BorderStroke(1.dp, if (on) d.chipSelectedBorder else scheme.outlineVariant),
+        modifier = modifier.height(60.dp).semantics { contentDescription = full },
+    ) {
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Box(
+                Modifier.size(26.dp).clip(CircleShape).background(if (on) scheme.primary else Color.Transparent),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(short.take(1), style = MaterialTheme.typography.labelMedium, color = if (on) scheme.onPrimary else scheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(3.dp))
+            Text(short, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.sp))
+        }
+    }
+}
+
+/**
+ * "Creates 26 visits, Mon, 19 Oct to Sat, 14 Nov" and "₹500 × 26 visits = ₹13,000":
+ * the number of visits and the total bill, worked out before saving.
+ */
+@Composable
+private fun SeriesSummary(dates: List<LocalDate>, fee: Int) {
+    val context = LocalContext.current
+    when {
+        dates.isEmpty() ->
+            InfoBanner(stringResource(R.string.error_visit_none), tone = StatusTone.Warning, icon = AppIcons.Warning)
+        dates.size > MAX_VISITS ->
+            InfoBanner(stringResource(R.string.error_visit_count_max, MAX_VISITS), tone = StatusTone.Warning, icon = AppIcons.Warning)
+        dates.size == 1 ->
+            InfoBanner(stringResource(R.string.visit_series_one, Fmt.date(dates.first())), tone = StatusTone.Active, icon = AppIcons.Calendar)
+        else -> {
+            val series = context.resources.getQuantityString(
+                R.plurals.visit_series_many, dates.size, dates.size, Fmt.date(dates.first()), Fmt.date(dates.last()),
+            )
+            val bill = if (fee > 0) "\n" + stringResource(R.string.visit_series_total, Fmt.rupees(fee), dates.size, Fmt.rupees(fee * dates.size)) else ""
+            InfoBanner(series + bill, tone = StatusTone.Active, icon = AppIcons.Calendar)
+        }
+    }
+}
+
+/** Tappable box that shows a date and opens the date picker. */
+@Composable
+fun DateField(text: String, a11y: String, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.small,
+        color = scheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, scheme.outline),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).semantics { contentDescription = a11y },
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(AppIcons.Calendar, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Icon(AppIcons.ChevronRight, contentDescription = null, tint = scheme.outline, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun LocationCard(address: String, hasPin: Boolean, locating: Boolean, error: String?, onUseLocation: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AppCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) {
+            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(scheme.primaryContainer), contentAlignment = Alignment.Center) {
+                    Icon(AppIcons.Pin, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.location_patient_address), style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        address.ifBlank { stringResource(R.string.value_not_added) },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                if (hasPin) {
+                    StatusChip(stringResource(R.string.pin_status_set), StatusTone.Success)
+                } else {
+                    StatusChip(stringResource(R.string.pin_status_none), StatusTone.Neutral)
+                }
+            }
+        }
+        if (!hasPin) {
+            Text(stringResource(R.string.pin_status_missing), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            SecondaryButton(
+                text = stringResource(if (locating) R.string.loc_finding else R.string.loc_use_current),
+                onClick = onUseLocation,
+                enabled = !locating,
+                icon = AppIcons.Pin,
+                compact = true,
+            )
+            error?.let { ErrorText(it) }
+        }
+    }
+}
+
+/** Photo, name, mobile, age, gender and address. Shared by New Visit and Edit Details. */
 @Composable
 fun PatientIdentityFields(
     draft: PatientDraft,
@@ -524,9 +796,10 @@ fun PatientIdentityFields(
     onUseLocation: () -> Unit,
     existingPatient: Patient? = null,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val scheme = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.clickable(onClick = onPhotoClick)) {
+            Box(Modifier.clip(CircleShape).clickable(onClick = onPhotoClick)) {
                 if (photo != null || existingPatient == null) {
                     Avatar(name = draft.fullName, bitmap = photo, size = 72.dp)
                 } else {
@@ -534,9 +807,9 @@ fun PatientIdentityFields(
                 }
             }
             Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                TextButton(onClick = onPhotoClick, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.photo_add)) }
-                Text(stringResource(R.string.photo_helper), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SecondaryButton(text = stringResource(R.string.photo_add), onClick = onPhotoClick, icon = AppIcons.Camera, compact = true, fillWidth = false)
+                Text(stringResource(R.string.photo_helper), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
             }
         }
         FormField(
@@ -546,7 +819,17 @@ fun PatientIdentityFields(
             error = errors["name"],
             capitalization = KeyboardCapitalization.Words,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+        FormField(
+            value = draft.mobile,
+            onValueChange = { onChange(draft.copy(mobile = Valid.digits(it, 10))) },
+            label = stringResource(R.string.label_mobile),
+            placeholder = stringResource(R.string.placeholder_mobile),
+            prefix = stringResource(R.string.prefix_india) + " ",
+            helper = stringResource(R.string.helper_patient_mobile),
+            error = errors["mobile"],
+            keyboardType = KeyboardType.Phone,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
             FormField(
                 value = draft.age,
                 onValueChange = { onChange(draft.copy(age = Valid.digits(it, 3))) },
@@ -556,38 +839,28 @@ fun PatientIdentityFields(
                 keyboardType = KeyboardType.Number,
                 modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.weight(0.2f))
+            Spacer(Modifier.weight(1f))
         }
-        Text(stringResource(R.string.label_gender), style = MaterialTheme.typography.labelLarge)
-        ChoiceChips(
-            options = Gender.entries.map { it to stringResource(it.label) },
-            selected = draft.gender,
-            onSelect = { onChange(draft.copy(gender = if (draft.gender == it) null else it)) },
-        )
-        FormField(
-            value = draft.mobile,
-            onValueChange = { onChange(draft.copy(mobile = Valid.digits(it, 10))) },
-            label = stringResource(R.string.label_mobile),
-            prefix = stringResource(R.string.prefix_india) + " ",
-            helper = stringResource(R.string.helper_patient_mobile),
-            error = errors["mobile"],
-            keyboardType = KeyboardType.Phone,
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.label_gender), style = MaterialTheme.typography.labelMedium, color = scheme.onSurface.copy(alpha = 0.82f))
+            ChoiceChips(
+                options = Gender.entries.map { it to stringResource(it.label) },
+                selected = draft.gender,
+                onSelect = { onChange(draft.copy(gender = if (draft.gender == it) null else it)) },
+            )
+        }
 
-        SectionHeading(stringResource(R.string.visit_address_heading))
-        OutlinedButton(onClick = onUseLocation, enabled = !locating, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-            if (locating) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-            } else {
-                Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
-            }
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(if (locating) R.string.loc_finding else R.string.loc_use_current))
-        }
+        SectionLabel(stringResource(R.string.visit_address_heading))
+        SecondaryButton(
+            text = stringResource(if (locating) R.string.loc_finding else R.string.loc_use_current),
+            onClick = onUseLocation,
+            enabled = !locating,
+            icon = AppIcons.Pin,
+        )
         Text(
             errors["location"] ?: stringResource(R.string.loc_use_current_helper),
             style = MaterialTheme.typography.bodySmall,
-            color = if (errors["location"] != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (errors["location"] != null) scheme.error else scheme.onSurfaceVariant,
         )
         FormField(
             value = draft.addressFlat,
@@ -602,7 +875,7 @@ fun PatientIdentityFields(
             error = errors["area"],
             capitalization = KeyboardCapitalization.Words,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
             FormField(
                 value = draft.city,
                 onValueChange = { onChange(draft.copy(city = it.take(60))) },
@@ -630,7 +903,7 @@ fun PatientIdentityFields(
         if (draft.latitude != null && draft.longitude != null) {
             StatusChip(stringResource(R.string.pin_status_set), StatusTone.Success)
         } else {
-            Text(stringResource(R.string.pin_status_missing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.pin_status_missing), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
         }
     }
 }
@@ -638,14 +911,37 @@ fun PatientIdentityFields(
 /** Chief complaint and medical details with short-form suggestions. */
 @Composable
 fun PatientMedicalFields(draft: PatientDraft, onChange: (PatientDraft) -> Unit, errors: Map<String, String>) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.med_tip), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        MedicalField(draft.chiefComplaint, { onChange(draft.copy(chiefComplaint = it)) }, stringResource(R.string.label_chief_complaint), error = errors["chief"])
-        MedicalField(draft.diagnosis, { onChange(draft.copy(diagnosis = it)) }, stringResource(R.string.label_diagnosis))
-        MedicalField(draft.medicalHistory, { onChange(draft.copy(medicalHistory = it)) }, stringResource(R.string.label_medical_history), helper = stringResource(R.string.helper_medical_history))
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        InfoBanner(stringResource(R.string.med_tip), tone = StatusTone.Active, icon = AppIcons.Edit)
+        MedicalField(
+            draft.chiefComplaint,
+            { onChange(draft.copy(chiefComplaint = it)) },
+            stringResource(R.string.label_chief_complaint),
+            helper = stringResource(R.string.helper_chief_complaint),
+            error = errors["chief"],
+        )
+        MedicalField(
+            draft.diagnosis,
+            { onChange(draft.copy(diagnosis = it)) },
+            stringResource(R.string.label_diagnosis),
+            placeholder = stringResource(R.string.placeholder_diagnosis),
+        )
+        MedicalField(
+            draft.medicalHistory,
+            { onChange(draft.copy(medicalHistory = it)) },
+            stringResource(R.string.label_medical_history),
+            helper = stringResource(R.string.helper_medical_history),
+            placeholder = stringResource(R.string.placeholder_medical_history),
+        )
         MedicalField(draft.medications, { onChange(draft.copy(medications = it)) }, stringResource(R.string.label_medications))
         MedicalField(draft.allergies, { onChange(draft.copy(allergies = it)) }, stringResource(R.string.label_allergies))
-        MedicalField(draft.precautions, { onChange(draft.copy(precautions = it)) }, stringResource(R.string.label_precautions), helper = stringResource(R.string.helper_precautions))
+        MedicalField(
+            draft.precautions,
+            { onChange(draft.copy(precautions = it)) },
+            stringResource(R.string.label_precautions),
+            helper = stringResource(R.string.helper_precautions),
+            placeholder = stringResource(R.string.placeholder_precautions),
+        )
     }
 }
 
@@ -656,16 +952,28 @@ fun PhotoDialog(hasPhoto: Boolean, onTake: () -> Unit, onChoose: () -> Unit, onR
         title = { Text(stringResource(R.string.photo_sheet_title)) },
         text = {
             Column {
-                Text(stringResource(R.string.photo_helper), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.photo_helper), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
-                TextButton(onClick = onTake) { Text(stringResource(R.string.photo_take)) }
-                TextButton(onClick = onChoose) { Text(stringResource(R.string.photo_choose)) }
-                if (hasPhoto) {
-                    TextButton(onClick = onRemove) { Text(stringResource(R.string.photo_remove), color = MaterialTheme.colorScheme.error) }
-                }
+                DialogRow(AppIcons.Camera, stringResource(R.string.photo_take), onTake)
+                DialogRow(AppIcons.Gallery, stringResource(R.string.photo_choose), onChoose)
+                if (hasPhoto) DialogRow(AppIcons.Trash, stringResource(R.string.photo_remove), onRemove, danger = true)
             }
         },
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
+}
+
+@Composable
+private fun DialogRow(icon: ImageVector, text: String, onClick: () -> Unit, danger: Boolean = false) {
+    val scheme = MaterialTheme.colorScheme
+    val tint = if (danger) scheme.error else scheme.primary
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(text, style = MaterialTheme.typography.labelLarge, color = if (danger) tint else scheme.onSurface)
+    }
 }
